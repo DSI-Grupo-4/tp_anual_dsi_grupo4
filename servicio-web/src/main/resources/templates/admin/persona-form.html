@@ -1,5 +1,15 @@
 <!DOCTYPE html>
-<html lang="es" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout/privado :: layout('Registrar o editar datos', ~{::contenido}, ~{admin/fragmentos :: recursos})}">
+<html lang="es" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout/privado :: layout('Registrar o editar datos', ~{::contenido}, ~{::recursos})}">
+<head>
+  <th:block th:fragment="recursos">
+    <th:block th:replace="~{admin/fragmentos :: recursos}"></th:block>
+    <th:block th:if="${entidad}">
+      <link rel="stylesheet" th:href="@{/webjars/leaflet/1.9.4/dist/leaflet.css}">
+      <script th:src="@{/webjars/leaflet/1.9.4/dist/leaflet.js}" defer></script>
+      <script th:src="@{/js/admin-mapa-sede.js}" defer></script>
+    </th:block>
+  </th:block>
+</head>
 <body>
 <th:block th:fragment="contenido">
 <div class="admin-contenido">
@@ -129,6 +139,24 @@
 <input type="text" class="control" th:field="*{provincia}" th:id="'provincia'" th:attr="aria-invalid=${#fields.hasErrors('provincia')},aria-describedby='provincia-error'" required >
 <span class="campo__error" th:id="'provincia-error'" th:errors="*{provincia}">
 </span>
+</div>
+</div>
+<div th:if="${entidad}" class="campo">
+<label class="campo__etiqueta" th:text="#{admin.ui.62}">Sede en el mapa</label>
+<p class="texto-chico texto-secundario" th:text="#{admin.ui.63}">Hacé clic en el mapa para marcar la sede. Las coordenadas se pueden editar a mano.</p>
+<div id="admin-mapa-sede" class="mapa-sede" data-mapa-sede
+     th:attr="data-tiles=${@mapa.tilesUrl}, data-atribucion=${@mapa.atribucion},
+              data-centro-lat=${@mapa.centroLat}, data-centro-lng=${@mapa.centroLng}, data-zoom=${@mapa.zoom}">
+</div>
+<div class="admin-grid">
+<div class="campo">
+<label class="campo__etiqueta" for="latitud" th:text="#{admin.ui.64}">Latitud</label>
+<input type="number" step="any" class="control" th:field="*{latitud}" id="latitud" data-mapa-sede-lat>
+</div>
+<div class="campo">
+<label class="campo__etiqueta" for="longitud" th:text="#{admin.ui.65}">Longitud</label>
+<input type="number" step="any" class="control" th:field="*{longitud}" id="longitud" data-mapa-sede-lng>
+</div>
 </div>
 </div>
 </section>
