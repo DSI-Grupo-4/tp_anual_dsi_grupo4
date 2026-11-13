@@ -9,6 +9,7 @@ public class PersonaForm {
     private String tipo="HUMANA", nombre="", apellido="", documento="", genero="", razonSocial="", tipoOrganizacion="ONG", rubro="", descripcion="";
     private Integer edad;
     private String calle="", numero="", ciudad="", provincia="";
+    private Double latitud, longitud;
     private List<ContactoForm> contactos=new ArrayList<>(List.of(new ContactoForm()));
     private int preferido;
     private List<RepresentanteForm> representantes=new ArrayList<>();
@@ -36,6 +37,11 @@ public class PersonaForm {
         if (entidad || "HUMANA".equals(tipo)) {
             obligatorio(e,"calle",calle); obligatorio(e,"numero",numero); obligatorio(e,"ciudad",ciudad); obligatorio(e,"provincia",provincia);
         }
+        if (entidad) {
+            if ((latitud==null) != (longitud==null)) e.reject("dato","Marcá la sede en el mapa de nuevo: falta una de las dos coordenadas.");
+            if (latitud!=null && (latitud<-90 || latitud>90)) e.rejectValue("latitud","dato","La latitud tiene que estar entre -90 y 90.");
+            if (longitud!=null && (longitud<-180 || longitud>180)) e.rejectValue("longitud","dato","La longitud tiene que estar entre -180 y 180.");
+        }
         if (contactos.isEmpty() || contactos.size()>20) e.rejectValue("contactos","dato","Agregá entre uno y veinte contactos.");
         boolean email=false;
         for (int i=0;i<contactos.size();i++) {
@@ -58,7 +64,7 @@ public class PersonaForm {
     }
     private static boolean emailValido(String s) { return s != null && s.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"); }
     private static void obligatorio(Errors e,String campo,String v) { if(v==null || v.isBlank()) e.rejectValue(campo,"dato","Completá este campo."); }
-    public Direccion direccion() { return new Direccion(calle,numero,new Ciudad(ciudad,new Provincia(provincia))); }
+    public Direccion direccion() { return new Direccion(calle,numero,new Ciudad(ciudad,new Provincia(provincia)),latitud,longitud); }
     public List<Contacto> contactosApi() {
         var salida=new ArrayList<Contacto>();
         for(int i=0;i<contactos.size();i++) salida.add(new Contacto(contactos.get(i).tipo,contactos.get(i).valor.trim(),i==preferido));
@@ -84,7 +90,7 @@ public class PersonaForm {
         f.cargar(e.direccion(),e.personaJuridica().mediosContacto(),e.personaJuridica().representantes()); return f;
     }
     private void cargar(Direccion d,List<Contacto> cs,List<Humana> reps) {
-        if(d!=null) { calle=n(d.calle()); numero=n(d.numero()); if(d.ciudad()!=null) { ciudad=n(d.ciudad().nombre()); if(d.ciudad().provincia()!=null) provincia=n(d.ciudad().provincia().nombre()); } }
+        if(d!=null) { calle=n(d.calle()); numero=n(d.numero()); latitud=d.latitud(); longitud=d.longitud(); if(d.ciudad()!=null) { ciudad=n(d.ciudad().nombre()); if(d.ciudad().provincia()!=null) provincia=n(d.ciudad().provincia().nombre()); } }
         if(cs!=null && !cs.isEmpty()) { contactos=new ArrayList<>(); for(var c:cs) { if(Boolean.TRUE.equals(c.esPreferido())) preferido=contactos.size(); contactos.add(new ContactoForm(c.tipo(),c.valor())); } }
         if(reps!=null) for(var r:reps) {
             var f=new RepresentanteForm(); f.nombre=n(r.nombre()); f.apellido=n(r.apellido()); f.documento=n(r.documento());

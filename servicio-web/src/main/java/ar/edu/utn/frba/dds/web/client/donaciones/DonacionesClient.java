@@ -78,6 +78,12 @@ public class DonacionesClient {
         return http.get().uri("/api/entidades/{id}", id).retrieve().body(EntidadApi.class);
     }
 
+    /** GET /api/publico/donaciones/destacadas: para la landing. Es pública, no exige ningún token. */
+    public List<DonacionDestacadaApi> destacadas(int limite) {
+        return http.get().uri("/api/publico/donaciones/destacadas?limite={limite}", limite)
+                .retrieve().body(new ParameterizedTypeReference<>() { });
+    }
+
     public record Vinculacion(Long donanteId, List<Long> entidadIds) {
         public boolean vinculo() {
             return donanteId != null || (entidadIds != null && !entidadIds.isEmpty());

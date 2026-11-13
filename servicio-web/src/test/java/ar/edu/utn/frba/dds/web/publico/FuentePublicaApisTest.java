@@ -6,10 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ar.edu.utn.frba.dds.web.client.donaciones.DonacionApi;
+import ar.edu.utn.frba.dds.web.client.donaciones.DonacionDestacadaApi;
 import ar.edu.utn.frba.dds.web.client.donaciones.DonacionesClient;
 import ar.edu.utn.frba.dds.web.client.donaciones.DonanteApi;
 import ar.edu.utn.frba.dds.web.client.donaciones.EntidadApi;
 import ar.edu.utn.frba.dds.web.client.logistica.EntregaApi;
+import ar.edu.utn.frba.dds.web.client.logistica.EntregaPublicaApi;
 import ar.edu.utn.frba.dds.web.client.logistica.LogisticaClient;
 import ar.edu.utn.frba.dds.web.error.BackendNoDisponibleException;
 import ar.edu.utn.frba.dds.web.error.ServicioBackend;
@@ -53,6 +55,15 @@ class FuentePublicaApisTest {
         return new EntregaApi(id, donacion, entidad, estado, null, cuando, lista);
     }
 
+    /** El endpoint público ya entrega solo ENTREGADA con foto, de la más reciente a la más antigua. */
+    private static EntregaPublicaApi entregaPublica(int id, int donacion, int entidad, LocalDateTime cuando, String... fotos) {
+        List<EntregaPublicaApi.FotoApi> lista = new ArrayList<>();
+        for (String url : fotos) {
+            lista.add(new EntregaPublicaApi.FotoApi(url, null));
+        }
+        return new EntregaPublicaApi(id, donacion, entidad, cuando, null, null, lista);
+    }
+
     @Test
     void lasCifrasCuentanEntregasDelUltimoMesEnTrasladoYActivos() {
         when(logistica.entregas()).thenReturn(List.of(
@@ -70,23 +81,24 @@ class FuentePublicaApisTest {
     }
 
     @Test
-    void lasDestacadasSonDelUltimoMesConFotoPrimeroYConDatosDeDonacionYEntidad() {
-        when(logistica.entregas()).thenReturn(List.of(
-                entrega(1, 15, 3, "ENTREGADA", AHORA.minusDays(1)),
-                entrega(2, 16, 4, "ENTREGADA", AHORA.minusDays(5), "javascript:alert(1)", "https://f/sillas.jpg"),
-                entrega(3, 15, 3, "ENTREGADA", AHORA.minusDays(31), "https://f/vieja.jpg")));
+    void lasDestacadasSalenDeLaApiPublicaDeDonacionesSinFotoNiDescripcionLibre() {
+        when(donaciones.destacadas(6)).thenReturn(List.of(
+                new DonacionDestacadaApi("ALIMENTOS", "ARROZ", new BigDecimal("20.00"), "KILOGRAMO",
+                        "Comedor Escobar Sonrisas", AHORA.minusDays(1)),
+                new DonacionDestacadaApi("MOBILIARIO", "SILLA", new BigDecimal("12"), "UNIDAD",
+                        "Escuela Rural N°10", AHORA.minusDays(5))));
 
         List<DonacionPublica> destacadas = fuente.resumen().destacadas();
 
         assertThat(destacadas).hasSize(2);
-        DonacionPublica conFoto = destacadas.get(0);
-        assertThat(conFoto.fotoUrl()).isEqualTo("https://f/sillas.jpg");
-        assertThat(conFoto.subcategoria()).isEqualTo("SILLA");
-        assertThat(conFoto.cantidad()).isEqualTo("12");
-        assertThat(conFoto.entidad()).isEqualTo("Escuela Rural N°10");
-        assertThat(destacadas.get(1).descripcion()).isEqualTo("Arroz 1 kg");
-        assertThat(destacadas.get(1).cantidad()).isEqualTo("20");
-        assertThat(destacadas.get(1).tieneFoto()).isFalse();
+        DonacionPublica primera = destacadas.get(0);
+        assertThat(primera.categoria()).isEqualTo("ALIMENTOS");
+        assertThat(primera.subcategoria()).isEqualTo("ARROZ");
+        assertThat(primera.cantidad()).isEqualTo("20");
+        assertThat(primera.entidad()).isEqualTo("Comedor Escobar Sonrisas");
+        assertThat(primera.descripcion()).isNull();
+        assertThat(primera.tieneFoto()).isFalse();
+        assertThat(destacadas.get(1).entidad()).isEqualTo("Escuela Rural N°10");
     }
 
     @Test
@@ -102,28 +114,21 @@ class FuentePublicaApisTest {
     }
 
     @Test
-    void siDonacionesNoRespondeLasDestacadasSalenSinDescripcionNiEntidad() {
-        when(logistica.entregas()).thenReturn(List.of(entrega(1, 15, 3, "ENTREGADA", AHORA.minusDays(1), "https://f/1.jpg")));
-        when(donaciones.donaciones()).thenThrow(new BackendNoDisponibleException(ServicioBackend.DONACIONES, 0, null));
+    void siDonacionesNoRespondeLasDestacadasQuedanVacias() {
+        when(donaciones.destacadas(6)).thenThrow(new BackendNoDisponibleException(ServicioBackend.DONACIONES, 0, null));
         when(donaciones.entidades()).thenThrow(new BackendNoDisponibleException(ServicioBackend.DONACIONES, 0, null));
 
         ResumenPublico resumen = fuente.resumen();
 
-        assertThat(resumen.destacadas()).singleElement().satisfies(d -> {
-            assertThat(d.fotoUrl()).isEqualTo("https://f/1.jpg");
-            assertThat(d.descripcion()).isNull();
-            assertThat(d.entidad()).isNull();
-        });
+        assertThat(resumen.destacadas()).isEmpty();
         assertThat(resumen.cifras().entidadesActivas()).isNull();
     }
 
     @Test
     void laGaleriaMuestraUnaTarjetaPorFotoSeguraOrdenadaYPaginada() {
-        when(logistica.entregas()).thenReturn(List.of(
-                entrega(1, 15, 3, "ENTREGADA", AHORA.minusDays(10), "https://f/a.jpg", "https://f/b.jpg"),
-                entrega(2, 16, 4, "ENTREGADA", AHORA.minusDays(1), "https://f/c.jpg", "data:image/png;base64,xx"),
-                entrega(3, 16, 4, "EN_TRASLADO", null, "https://f/no.jpg"),
-                entrega(4, 16, 4, "ENTREGADA", AHORA.minusDays(3))));
+        when(logistica.entregasPublicas(100)).thenReturn(List.of(
+                entregaPublica(2, 16, 4, AHORA.minusDays(1), "https://f/c.jpg", "data:image/png;base64,xx"),
+                entregaPublica(1, 15, 3, AHORA.minusDays(10), "https://f/a.jpg", "https://f/b.jpg")));
 
         PaginaFotos primera = fuente.fotos(1, 2);
         PaginaFotos segunda = fuente.fotos(2, 2);
@@ -138,7 +143,7 @@ class FuentePublicaApisTest {
 
     @Test
     void laGaleriaSinLogisticaPropagaElErrorParaMostrarLaPagina503() {
-        when(logistica.entregas()).thenThrow(new BackendNoDisponibleException(ServicioBackend.LOGISTICA, 0, null));
+        when(logistica.entregasPublicas(100)).thenThrow(new BackendNoDisponibleException(ServicioBackend.LOGISTICA, 0, null));
 
         assertThatThrownBy(() -> fuente.fotos(1, 12)).isInstanceOf(BackendNoDisponibleException.class);
     }

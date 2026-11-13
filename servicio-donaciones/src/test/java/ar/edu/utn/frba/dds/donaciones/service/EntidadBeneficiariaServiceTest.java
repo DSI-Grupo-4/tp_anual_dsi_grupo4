@@ -169,6 +169,52 @@ class EntidadBeneficiariaServiceTest {
                 .hasMessageContaining("inactiva");
     }
 
+    @Test
+    void lasCoordenadasDeLaSedeViajanDeIdaYVueltaYSePuedenActualizar() {
+        EntidadBeneficiariaDTO dto = new EntidadBeneficiariaDTO();
+        PersonaJuridicaDTO persona = new PersonaJuridicaDTO();
+        var contacto = new ar.edu.utn.frba.dds.donaciones.dto.MedioContactoDTO();
+        contacto.setTipo(ar.edu.utn.frba.dds.donaciones.domain.personas.TipoContacto.EMAIL);
+        contacto.setValor("comedor@example.org");
+        contacto.setEsPreferido(true);
+        persona.setMediosContacto(java.util.List.of(contacto));
+        persona.setRazonSocial("Comedor Escobar Sonrisas");
+        persona.setTipo(TipoOrganizacion.ONG);
+        dto.setPersonaJuridica(persona);
+        dto.setDescripcion("Comedor Escobar Sonrisas");
+        var direccion = new ar.edu.utn.frba.dds.donaciones.dto.DireccionDTO();
+        direccion.setCalle("Av. San Martin");
+        direccion.setNumero("1250");
+        direccion.setLatitud(-34.348);
+        direccion.setLongitud(-58.795);
+        dto.setDireccion(direccion);
+
+        EntidadBeneficiariaDTO creada = entidadBeneficiariaService.crear(dto);
+
+        assertThat(creada.getDireccion().getLatitud()).isEqualTo(-34.348);
+        assertThat(creada.getDireccion().getLongitud()).isEqualTo(-58.795);
+
+        EntidadBeneficiariaDTO leida = entidadBeneficiariaService.obtenerPorId(creada.getId());
+        assertThat(leida.getDireccion().getLatitud()).isEqualTo(-34.348);
+        assertThat(leida.getDireccion().getLongitud()).isEqualTo(-58.795);
+
+        // Mover el pin: la actualización reemplaza las coordenadas, no las acumula.
+        leida.getDireccion().setLatitud(-34.6);
+        leida.getDireccion().setLongitud(-58.4);
+        EntidadBeneficiariaDTO actualizada = entidadBeneficiariaService.actualizar(creada.getId(), leida);
+        assertThat(actualizada.getDireccion().getLatitud()).isEqualTo(-34.6);
+        assertThat(actualizada.getDireccion().getLongitud()).isEqualTo(-58.4);
+    }
+
+    @Test
+    void sinCoordenadasLaDireccionQuedaSinPinEnElMapa() {
+        EntidadBeneficiariaDTO entidad = crearEntidad(null, "Escuela Rural N°10");
+
+        assertThat(entidad.getDireccion()).isNull();
+        EntidadBeneficiariaDTO leida = entidadBeneficiariaService.obtenerPorId(entidad.getId());
+        assertThat(leida.getDireccion()).isNull();
+    }
+
     private static ar.edu.utn.frba.dds.donaciones.dto.PersonaHumanaDTO representante(String email, String documento) {
         var dto = new ar.edu.utn.frba.dds.donaciones.dto.PersonaHumanaDTO();
         dto.setNombre("Ana");

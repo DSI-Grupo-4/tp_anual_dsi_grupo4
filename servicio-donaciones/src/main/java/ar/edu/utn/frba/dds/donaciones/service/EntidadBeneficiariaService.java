@@ -70,6 +70,7 @@ public class EntidadBeneficiariaService {
                         dto.getDescripcion()
                 );
         entidad.setDireccion(convertirDireccionDominio(dto.getDireccion()));
+        aplicarCoordenadas(entidad, dto.getDireccion());
         personaJuridica.setRepresentantes(DatosPersonaMapper.representantes(personaJuridicaDTO.getRepresentantes()));
         entidad = entidadBeneficiariaRepository.save(entidad);
         sincronizarCuentas(entidad);
@@ -172,9 +173,20 @@ public class EntidadBeneficiariaService {
         dto.setDescripcion(entidad.getDescripcion());
         dto.setId(entidad.getId());
         dto.setActiva(entidad.isActiva());
-        dto.setDireccion(convertirDireccionADTO(entidad.getDireccion()));
+        DireccionDTO direccionDTO = convertirDireccionADTO(entidad.getDireccion());
+        if (direccionDTO != null) {
+            direccionDTO.setLatitud(entidad.getLatitudSede());
+            direccionDTO.setLongitud(entidad.getLongitudSede());
+        }
+        dto.setDireccion(direccionDTO);
 
         return dto;
+    }
+
+    /** Coordenadas de la sede (D-042): no son parte de Direccion, ver EntidadBeneficiaria. */
+    private static void aplicarCoordenadas(EntidadBeneficiaria entidad, DireccionDTO direccionDTO) {
+        entidad.setLatitudSede(direccionDTO == null ? null : direccionDTO.getLatitud());
+        entidad.setLongitudSede(direccionDTO == null ? null : direccionDTO.getLongitud());
     }
 
     public static Direccion convertirDireccionDominio(DireccionDTO direccionDTO) {
@@ -256,6 +268,7 @@ public class EntidadBeneficiariaService {
         );
 
         entidad.setDireccion(convertirDireccionDominio(dto.getDireccion()));
+        aplicarCoordenadas(entidad, dto.getDireccion());
         if (dto.getPersonaJuridica().getRepresentantes() != null)
             persona.setRepresentantes(DatosPersonaMapper.actualizarRepresentantes(dto.getPersonaJuridica().getRepresentantes(), persona.getRepresentantes()));
         EntidadBeneficiaria guardada = entidadBeneficiariaRepository.save(entidad);

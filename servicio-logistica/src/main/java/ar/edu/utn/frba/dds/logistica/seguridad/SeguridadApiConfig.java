@@ -72,6 +72,8 @@ public class SeguridadApiConfig {
                 .requestMatchers("/error", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/rutas/{id}/seguimiento").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/planificador/callback").permitAll()
+                // Galería y mapa públicos del cliente web: entregas sin dirección de texto ni camión (D-045).
+                .requestMatchers(HttpMethod.GET, "/api/publico/**").permitAll()
                 // Broker de Donaciones (token client_credentials de servicio-donaciones).
                 .requestMatchers(HttpMethod.POST, "/api/lotes").hasAnyRole(ADMIN, SERVICIO)
                 .requestMatchers(HttpMethod.GET, "/api/eventos").hasAnyRole(ADMIN, SERVICIO)
