@@ -68,6 +68,11 @@ public class DonacionesClient {
         http.post().uri("/api/cuentas/registro/entidad").body(datos).retrieve().toBodilessEntity();
     }
 
+    /** Ejecuta el envío por lotes de asignaciones confirmadas al broker logístico. */
+    public void enviarPendientesALogistica() {
+        http.post().uri("/api/logistica/enviar-pendientes").retrieve().toBodilessEntity();
+    }
+
     /** POST /api/entidades/{id}/representantes. */
     public void agregarRepresentante(Long id, Object datos) {
         http.post().uri("/api/entidades/{id}/representantes", id).body(datos).retrieve().toBodilessEntity();

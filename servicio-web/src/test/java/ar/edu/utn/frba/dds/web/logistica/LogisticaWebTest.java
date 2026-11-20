@@ -295,6 +295,32 @@ class LogisticaWebTest {
                 .andExpect(flash().attributeExists("toasts"));
     }
 
+    @Test
+    void unAdminPuedeEnviarPendientesSinPlanificarAutomaticamente() throws Exception {
+        mvc.perform(post("/admin/seguimiento/enviar-pendientes")
+                        .with(SesionDePrueba.conRol("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/admin/seguimiento"))
+                .andExpect(flash().attributeExists("toasts"));
+        verify(donaciones).enviarPendientesALogistica();
+        verify(rutas, never()).planificar();
+    }
+
+    @Test
+    void unDonanteNoPuedeEnviarPendientes() throws Exception {
+        mvc.perform(post("/admin/seguimiento/enviar-pendientes")
+                        .with(SesionDePrueba.conRol("DONANTE")).with(csrf()))
+                .andExpect(status().isForbidden());
+        verify(donaciones, never()).enviarPendientesALogistica();
+    }
+
+    @Test
+    void enviarPendientesRequiereCsrf() throws Exception {
+        mvc.perform(post("/admin/seguimiento/enviar-pendientes")
+                        .with(SesionDePrueba.conRol("ADMIN")))
+                .andExpect(redirectedUrl("/"));
+        verify(donaciones, never()).enviarPendientesALogistica();
+    }
+
     // ================= seguimiento de la entidad =================
 
     @Test
