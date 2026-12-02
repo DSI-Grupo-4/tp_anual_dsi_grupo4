@@ -64,6 +64,9 @@ public class SeguridadApiConfig {
                         "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**",
                         "/api/publico/**").permitAll()
                 .requestMatchers("/api/administracion/**").hasRole(ADMIN)
+                // GraphQL (Entrega 7): un solo endpoint, así que acá pasan ADMIN y DONANTE y cada consulta de
+                // DonacionesGraphqlController exige su propio rol (donaciones y entidades: ADMIN; misDonaciones: DONANTE).
+                .requestMatchers(HttpMethod.POST, "/graphql").hasAnyRole(ADMIN, DONANTE)
                 .requestMatchers(HttpMethod.POST, "/api/cuentas/vincular").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/cuentas/registro/donante", "/api/cuentas/registro/donante-juridico",
                         "/api/cuentas/registro/entidad").authenticated()

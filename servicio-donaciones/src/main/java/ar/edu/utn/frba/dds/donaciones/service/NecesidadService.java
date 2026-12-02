@@ -109,6 +109,16 @@ public class NecesidadService {
                 .toList();
     }
 
+    /** Las necesidades de varias entidades en una sola consulta (la usa GraphQL para no pedirlas entidad por entidad). */
+    public java.util.Map<Long, List<NecesidadDTO>> obtenerPorEntidades(java.util.Collection<Long> entidadIds) {
+        if (entidadIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        return necesidadRepository.findByEntidadBeneficiaria_IdIn(entidadIds).stream()
+                .collect(java.util.stream.Collectors.groupingBy(n -> n.getEntidadBeneficiaria().getId(),
+                        java.util.stream.Collectors.mapping(this::convertirADTO, java.util.stream.Collectors.toList())));
+    }
+
     /** Solo las necesidades que todavía no se cubrieron, y solo si la entidad sigue activa. */
     public List<NecesidadDTO> obtenerAbiertas(Long entidadId) {
         EntidadBeneficiaria entidad = entidadBeneficiariaService.buscarEntidad(entidadId);

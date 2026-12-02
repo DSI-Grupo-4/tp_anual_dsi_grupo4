@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface NecesidadRepository extends JpaRepository<Necesidad, Long> {
     List<Necesidad> findByEntidadBeneficiaria_Id(Long entidadBeneficiariaId);
+    List<Necesidad> findByEntidadBeneficiaria_IdIn(java.util.Collection<Long> entidadBeneficiariaIds);
 }
