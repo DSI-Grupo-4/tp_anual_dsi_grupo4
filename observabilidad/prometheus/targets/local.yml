@@ -1,0 +1,20 @@
+- targets: ["host.docker.internal:8080"]
+  labels:
+    application: servicio-donaciones
+    environment: local
+- targets: ["host.docker.internal:8081"]
+  labels:
+    application: servicio-incentivos
+    environment: local
+- targets: ["host.docker.internal:8082"]
+  labels:
+    application: servicio-notificaciones
+    environment: local
+- targets: ["host.docker.internal:8083"]
+  labels:
+    application: servicio-logistica
+    environment: local
+- targets: ["host.docker.internal:8085"]
+  labels:
+    application: servicio-web
+    environment: local

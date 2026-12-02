@@ -28,3 +28,7 @@ __pycache__/
 node_modules/
 
 .cursor/
+
+# Secretos y archivos locales de observabilidad
+observabilidad/.env
+observabilidad/.runtime/
