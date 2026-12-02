@@ -85,8 +85,22 @@
 │   │   ├── crear-cuenta-donante.png
 │   │   └── iniciar-sesion.png
 │   └── principal.png
+├── observabilidad
+│   ├── README.md
+│   ├── VALIDACION.md
+│   ├── docker-compose.yml
+│   ├── grafana
+│   │   ├── dashboards
+│   │   └── provisioning
+│   ├── preparar.ps1
+│   ├── preparar.sh
+│   └── prometheus
+│       ├── prometheus.yml
+│       └── targets
 ├── pom.xml
 ├── render.yaml
+├── run-servicio.ps1
+├── run-servicio.sh
 ├── run-servicios.ps1
 ├── run-servicios.sh
 ├── servicio-donaciones
@@ -129,7 +143,7 @@
 ├── stop-servicios.ps1
 └── stop-servicios.sh
 
-44 directories, 70 files
+50 directories, 78 files
 ```
 <!-- TREE_END -->
 
