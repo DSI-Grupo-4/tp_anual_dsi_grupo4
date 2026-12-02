@@ -87,6 +87,8 @@
 │   └── principal.png
 ├── pom.xml
 ├── render.yaml
+├── run-servicio.ps1
+├── run-servicio.sh
 ├── run-servicios.ps1
 ├── run-servicios.sh
 ├── servicio-donaciones
@@ -129,7 +131,7 @@
 ├── stop-servicios.ps1
 └── stop-servicios.sh
 
-44 directories, 70 files
+44 directories, 72 files
 ```
 <!-- TREE_END -->
 
