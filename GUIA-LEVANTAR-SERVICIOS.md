@@ -37,6 +37,77 @@ Ejecutar los comandos desde la raíz del repositorio:
 cd "A:\Diseño\tp_anual_dsi_grupo4"
 ```
 
+## Levantar un único servicio (Windows y Linux)
+
+Los lanzadores individuales están en la raíz del repo, junto a `run-servicios`.
+Funcionan en `main`: cargan el `.env` del módulo y seleccionan su secreto de
+`keycloak/.env` antes de ejecutar Maven. Admiten valores con o sin comillas y
+no requieren que Spring importe los archivos. No editan los `.env` existentes.
+
+Desde PowerShell, una terminal por servicio:
+
+```powershell
+.\run-servicio.ps1 web
+.\run-servicio.ps1 donaciones
+.\run-servicio.ps1 incentivos
+.\run-servicio.ps1 logistica
+.\run-servicio.ps1 notificaciones
+```
+
+Desde Bash (Linux), una terminal por servicio:
+
+```bash
+bash ./run-servicio.sh web
+bash ./run-servicio.sh donaciones
+bash ./run-servicio.sh incentivos
+bash ./run-servicio.sh logistica
+bash ./run-servicio.sh notificaciones
+```
+
+Cada comando queda en primer plano: Ctrl+C detiene ese servicio; Docker queda
+encendido. No utiliza los PID de `stop-servicios`. Los scripts pueden invocarse
+desde otra carpeta usando su ruta completa.
+
+Por defecto preparan solo las dependencias locales correspondientes: MySQL y
+RabbitMQ para Donaciones/Incentivos/Notificaciones, Mailpit para Notificaciones,
+y Mongo para Logística. Si corresponde autenticación, levantan Keycloak y
+Mailpit y aplican el configurador del realm. El front requiere Keycloak para
+el login. No levantan los otros servicios Java, Adminer ni n8n. Si falta
+`servicio-incentivos/credentials.env`, crean ese archivo vacío porque el Compose
+lo incluye; no sobrescriben credenciales existentes.
+
+Para infraestructura ya levantada o remota (incluido Keycloak), sin ejecutar Docker:
+
+```powershell
+.\run-servicio.ps1 web -SkipInfrastructure
+```
+
+```bash
+bash ./run-servicio.sh web --skip-infrastructure
+```
+
+Para una prueba local sin autenticación de las APIs:
+
+```powershell
+.\run-servicio.ps1 donaciones -NoKeycloak
+```
+
+```bash
+bash ./run-servicio.sh donaciones --sin-keycloak
+```
+
+Ambas opciones pueden combinarse. El modo sin Keycloak no elimina el login de
+las páginas privadas del front: solo permite probar sus páginas públicas.
+
+Un `.env` propio tiene prioridad sobre el entorno heredado. Para el secreto se
+usa `KEYCLOAK_CLIENT_SECRET` del módulo, luego el del entorno y, si falta, el
+`KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_DONACIONES_CLIENT_SECRET` o
+`KEYCLOAK_INCENTIVOS_CLIENT_SECRET` de `keycloak/.env`, según corresponda.
+La seguridad respeta `SEGURIDAD_HABILITADA`; si no está definida, se activa
+cuando existe `keycloak/.env`. Las credenciales de administrador y de otros
+clientes no se entregan a Maven. Los valores son literales: no usar `export`,
+expansiones de variables ni comentarios al final del valor en los `.env`.
+
 ## Levantar todos los servicios con un comando
 
 En PowerShell:
