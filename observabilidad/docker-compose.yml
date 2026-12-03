@@ -18,6 +18,9 @@ services:
       # Permite recargar la configuracion y las reglas sin reiniciar:
       #   curl -X POST http://localhost:9090/-/reload
       - --web.enable-lifecycle
+      # Sin esto, el enlace "Source" de los correos de alerta apunta al
+      # hostname del contenedor y no se puede abrir desde el navegador.
+      - --web.external-url=http://localhost:9090
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/reglas:/etc/prometheus/reglas:ro
@@ -37,6 +40,9 @@ services:
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
+      # Idem Prometheus: el enlace "View in Alertmanager" de los correos sale
+      # con el hostname del contenedor si no se declara la URL externa.
+      - --web.external-url=http://localhost:9093
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager-data:/alertmanager

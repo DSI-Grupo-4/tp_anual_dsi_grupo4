@@ -1,0 +1,132 @@
+# Reglas de alerta sobre las sondas de salud.
+#
+# Se apoyan en probe_success del sondeador y NO en up del job de metricas: con
+# la seguridad activada /actuator/prometheus responde 401, asi que up=0 no
+# distingue "proceso caido" de "raspado sin autorizar".
+#
+# La etiqueta "accion" traduce cada sintoma a lo que corresponde hacer, que es
+# la misma politica que aplica el supervisor:
+#   reiniciar     el proceso no responde
+#   no-reiniciar  responde, pero le falta una dependencia
+#   investigar    el patron indica que el autorestart no esta alcanzando
+groups:
+  - name: supervision-procesos
+    interval: 15s
+    rules:
+      # El proceso dejo de responder. Es la unica condicion que autoriza
+      # reiniciar, y la que el vigia atiende por su cuenta.
+      - alert: ServicioCaido
+        expr: probe_success{sonda="liveness"} == 0
+        for: 1m
+        labels:
+          severity: warning
+          accion: reiniciar
+        annotations:
+          resumen: "{{ $labels.servicio }} no responde a la sonda de liveness"
+          descripcion: >-
+            El proceso no responde desde hace mas de un minuto. El vigia lo
+            reinicia tras 90 segundos de caida sostenida, asi que esta alerta
+            deberia resolverse sola; la notificacion de recuperacion confirma
+            que el autorestart funciono. Si no se resuelve, mira
+            ServicioSinRecuperar.
+
+      # Pasaron varios minutos y el autorestart no lo levanto: o la unidad
+      # agoto el tope de reintentos y quedo en failed, o falla al arrancar.
+      # Este es el caso que requiere intervencion manual.
+      - alert: ServicioSinRecuperar
+        expr: probe_success{sonda="liveness"} == 0
+        for: 6m
+        labels:
+          severity: critical
+          accion: investigar
+        annotations:
+          resumen: "{{ $labels.servicio }} sigue caido y el autorestart no lo recupero"
+          descripcion: >-
+            Seis minutos cubren varios ciclos de reinicio. Lo mas probable es
+            que la unidad haya agotado el tope de 3 arranques en 5 minutos y
+            haya quedado en failed, que es el cortacircuitos funcionando: deja
+            de reintentar a proposito. Revisar con
+            'systemctl --user status donatrack@{{ $labels.servicio }}.service' y
+            'journalctl --user -u donatrack@{{ $labels.servicio }}.service'.
+
+      # El proceso responde pero le falta una dependencia. Reiniciarlo no
+      # levantaria la base de datos, asi que esta alerta NO autoriza reiniciar:
+      # es la asimetria que corta el ciclo de reinicios.
+      - alert: DependenciaCaida
+        expr: probe_success{sonda="readiness"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1
+        for: 2m
+        labels:
+          severity: warning
+          accion: no-reiniciar
+        annotations:
+          resumen: "{{ $labels.servicio }} esta degradado: responde pero no esta listo"
+          descripcion: >-
+            liveness sigue UP y readiness esta DOWN, asi que el proceso esta
+            sano y lo que falta es una dependencia (base de datos, broker). NO
+            corresponde reiniciar el servicio: hay que revisar la dependencia.
+
+      # Varias transiciones de liveness en poco tiempo: el servicio se cae y se
+      # levanta en ciclo. Es el anti-patron que el diseño debe evitar, asi que
+      # si esto se dispara la politica de reinicios no esta alcanzando.
+      - alert: ServicioInestable
+        expr: changes(probe_success{sonda="liveness"}[15m]) >= 4
+        labels:
+          severity: critical
+          accion: investigar
+        annotations:
+          resumen: "{{ $labels.servicio }} entra y sale de servicio en ciclo"
+          descripcion: >-
+            La sonda de liveness cambio de estado {{ $value }} veces en 15
+            minutos. El servicio arranca, muere y vuelve a arrancar. Suele ser
+            una dependencia que responde de forma intermitente, o un fallo que
+            aparece despues del arranque. Conviene detener la unidad y mirar el
+            log antes de dejarla reintentando.
+
+      # Un readiness que tarda es el aviso temprano de una dependencia que se
+      # esta degradando, antes de que llegue a fallar.
+      - alert: ReadinessLento
+        expr: probe_duration_seconds{sonda="readiness"} > 2
+        for: 5m
+        labels:
+          severity: info
+          accion: investigar
+        annotations:
+          resumen: "{{ $labels.servicio }} tarda {{ $value | printf \"%.1f\" }}s en responder si esta listo"
+          descripcion: >-
+            La sonda de readiness consulta las dependencias del servicio, asi
+            que si tarda es que alguna esta lenta. Todavia no falla, pero con 5
+            segundos el sondeo pasa a fallar y el servicio se marca degradado.
+
+  - name: supervision-monitoreo
+    interval: 15s
+    rules:
+      # Meta-alerta. Si el sondeador se cae, las series probe_success no quedan
+      # en 0: desaparecen, y todas las reglas de arriba se quedan sin nada que
+      # evaluar. Sin esta alerta el monitoreo se apagaria en silencio.
+      - alert: MonitoreoCiego
+        expr: up{job="blackbox"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          accion: investigar
+        annotations:
+          resumen: "El sondeador de salud no responde: no hay deteccion de caidas"
+          descripcion: >-
+            Mientras esto este activo, ninguna alerta sobre liveness o readiness
+            puede dispararse, porque sus series dejan de existir. Levantar el
+            stack con 'docker compose up -d' desde observabilidad/.
+
+      # Pendiente de la credencial del raspador. Con la seguridad activada
+      # /actuator/prometheus responde 401 y este target esta permanentemente
+      # down, asi que la regla quedaria disparada para siempre y entrenaria al
+      # equipo a ignorar las alertas. Se habilita junto con el bloque oauth2 de
+      # prometheus.yml.
+      #
+      # - alert: ServicioSinMetricas
+      #   expr: up{job="donatrack-servicios"} == 0
+      #   for: 10m
+      #   labels:
+      #     severity: info
+      #     accion: investigar
+      #   annotations:
+      #     resumen: "No se pueden recolectar las metricas de {{ $labels.servicio }}"

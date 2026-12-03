@@ -113,6 +113,14 @@ scrape_configs:
       - target_label: sonda
         replacement: readiness
 
+  # El sondeador visto a si mismo. Si se cae, las series probe_success no
+  # desaparecen con valor 0: desaparecen del todo, y una regla sobre
+  # probe_success == 0 no encontraria nada que evaluar. Sin este job el
+  # monitoreo se queda ciego en silencio.
+  - job_name: blackbox
+    static_configs:
+      - targets: ["blackbox:9115"]
+
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]

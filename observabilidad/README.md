@@ -78,6 +78,70 @@ raspado usara esos mismos nombres, Prometheus renombraria los originales a
 ella no se podria saber cual de los cinco servicios se cayo. Con esto quedan las
 tres y se consulta `up{servicio="servicio-donaciones"}`.
 
+## Reglas de alerta
+
+Estan en `prometheus/reglas/supervision.yml` y se apoyan en `probe_success`, no
+en `up` del job de metricas (ver "Con la seguridad activada", mas abajo).
+
+La etiqueta `accion` traduce cada sintoma a lo que corresponde hacer, que es la
+misma politica que aplica el supervisor:
+
+| Alerta | Condicion | Espera | `accion` |
+|---|---|---|---|
+| `ServicioCaido` | `liveness` DOWN | 1m | `reiniciar` |
+| `ServicioSinRecuperar` | `liveness` DOWN | 6m | `investigar` |
+| `DependenciaCaida` | `readiness` DOWN **con** `liveness` UP | 2m | `no-reiniciar` |
+| `ServicioInestable` | `liveness` cambio 4+ veces en 15m | — | `investigar` |
+| `ReadinessLento` | el sondeo de `readiness` tarda > 2s | 5m | `investigar` |
+| `MonitoreoCiego` | el sondeador no responde | 2m | `investigar` |
+
+`ServicioCaido` espera un minuto y el vigia reinicia a los 90 segundos, asi que
+en el caso normal la alerta se dispara, el sistema se recupera solo y llega la
+notificacion de resuelto. `ServicioSinRecuperar` es el caso en que eso no
+alcanzo: a los 6 minutos lo mas probable es que la unidad haya agotado el tope
+de reintentos y haya quedado en `failed`, que es el cortacircuitos funcionando.
+
+`MonitoreoCiego` existe porque si el sondeador se cae las series
+`probe_success` no quedan en 0: **desaparecen**, y una regla sobre
+`probe_success == 0` no encontraria nada que evaluar. Sin esa alerta el
+monitoreo se apagaria en silencio.
+
+Las reglas se recargan sin reiniciar:
+
+```bash
+curl -X POST http://localhost:9090/-/reload
+```
+
+Eso vale para los archivos de `reglas/`, porque ese directorio esta montado
+completo. **Para `prometheus.yml` y `alertmanager.yml` no alcanza**: estan
+montados como archivo unico, y la mayoria de los editores guardan reemplazando
+el archivo, con lo que cambia el inodo y el contenedor sigue viendo el
+contenido viejo aunque se recargue. Hay que recrear el contenedor:
+
+```bash
+docker compose up -d --force-recreate alertmanager
+```
+
+Para confirmar que la config viva es la del repo:
+
+```bash
+curl -s http://localhost:9093/api/v2/status | jq -r '.config.original'
+```
+
+### Pruebas de las reglas
+
+`prometheus/pruebas/supervision.yml` son pruebas unitarias de las reglas, para
+no tener que apagar una base de datos cada vez que se quiera verificar que una
+dependencia caida no se confunde con un proceso caido:
+
+```bash
+docker run --rm -v "$PWD/prometheus:/p:ro" --entrypoint promtool \
+  prom/prometheus:v2.53.0 test rules /p/pruebas/supervision.yml
+```
+
+Viven fuera de `reglas/` a proposito: ese directorio lo carga Prometheus con
+`rule_files`, y un archivo de pruebas ahi lo haria fallar al arrancar.
+
 ## Avisos
 
 Alertmanager manda correo al SMTP de **Mailpit**, que ya es parte de la
@@ -93,6 +157,39 @@ docker compose -f ../docker-compose.integration.yml up -d mailpit
 
 Esta configurado con `send_resolved: true`, asi que tambien avisa la
 recuperacion y no solo la caida.
+
+Lo `critical` avisa a los 10s y repite cada hora; lo `info` agrupa 5 minutos y
+repite cada 24h, porque es aviso temprano y no incidente.
+
+Hay dos reglas de inhibicion, para que un solo problema no mande varios correos
+que se contradigan:
+
+- `ServicioCaido` silencia `DependenciaCaida` del mismo servicio. Un proceso
+  caido tampoco esta listo, asi que las dos condiciones se cumplen a la vez; sin
+  esto el segundo correo diria que revises una dependencia cuando el problema es
+  el proceso.
+- `MonitoreoCiego` silencia todo lo `warning` e `info`: si no hay sondeos, nada
+  de lo que digan esas reglas es confiable.
+
+### Si no llega ningun correo
+
+`amtool check-config` valida la sintaxis del archivo pero **no ejecuta las
+plantillas**, asi que un error en la plantilla del asunto pasa la validacion y
+recien falla al enviar. El sintoma es que no llega nada y en Mailpit aparecen
+mensajes vacios, que son conexiones SMTP abortadas a mitad.
+
+Donde se ve de verdad:
+
+```bash
+docker compose logs alertmanager | grep -i error
+curl -s http://localhost:9093/metrics | grep alertmanager_notifications_failed_total
+```
+
+Alertmanager usa `text/template` con un conjunto acotado de funciones, que no
+incluye las de sprig: `default`, por ejemplo, no existe y hay que escribirlo
+como un `if`/`else`. Ademas desiste del envio ante un error de plantilla
+("unrecoverable error"), asi que despues de corregir hay que esperar el proximo
+`group_interval` para ver el resultado.
 
 ## Con la seguridad activada
 
@@ -125,4 +222,17 @@ resolver esa credencial.
   activada (ver mas arriba).
 
 El supervisor de procesos y el vigia que actua sobre las sondas ya estan: viven
-en `supervision/`, con su propio README.
+en `supervision/`, con su propio README. Las reglas de alerta tambien, en
+`prometheus/reglas/`.
+
+## Verificado de punta a punta
+
+Con Donaciones y Notificaciones bajo supervision:
+
+| Lo que se probo | Resultado |
+|---|---|
+| Dependencia caida (MySQL apagado) | `DependenciaCaida` disparada con `accion=no-reiniciar`; **sin** `ServicioCaido` y sin reinicios |
+| Aviso temprano | `ReadinessLento` quedo en `pending` antes de que el sondeo llegara a fallar |
+| Escalamiento | `ServicioCaido` a 1m y `ServicioSinRecuperar` a 6m en los servicios apagados |
+| Correo de incidente | 8 enviados, 0 fallidos, con la descripcion completa |
+| Correo de recuperacion | `[RESOLVED]` de `ServicioCaido` y `ServicioSinRecuperar` al levantar el servicio |

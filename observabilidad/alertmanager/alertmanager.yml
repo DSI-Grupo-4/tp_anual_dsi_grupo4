@@ -15,6 +15,41 @@ route:
   group_interval: 5m
   repeat_interval: 4h
 
+  routes:
+    # Lo critico avisa antes y vuelve a insistir mas seguido. Son los casos que
+    # el autorestart ya no puede resolver solo: un servicio que no se recupero,
+    # un ciclo de reinicios, o el sondeador caido.
+    - matchers:
+        - severity = "critical"
+      receiver: correo-operaciones
+      group_wait: 10s
+      repeat_interval: 1h
+
+    # Lo informativo es aviso temprano, no incidente: agrupa mas tiempo para no
+    # mandar un correo por cada oscilacion.
+    - matchers:
+        - severity = "info"
+      receiver: correo-operaciones
+      group_wait: 5m
+      repeat_interval: 24h
+
+inhibit_rules:
+  # Un servicio caido ya no esta listo, asi que las dos alertas se disparan
+  # juntas. Sin esto, cada caida mandaria dos correos y el segundo diria que
+  # revises una dependencia cuando el problema es el proceso.
+  - source_matchers:
+      - alertname = "ServicioCaido"
+    target_matchers:
+      - alertname = "DependenciaCaida"
+    equal: ["servicio"]
+
+  # Mientras no haya sondeos, nada de lo que digan las reglas sobre servicios es
+  # confiable.
+  - source_matchers:
+      - alertname = "MonitoreoCiego"
+    target_matchers:
+      - severity =~ "warning|info"
+
 receivers:
   - name: correo-operaciones
     email_configs:
@@ -22,3 +57,18 @@ receivers:
         # Tambien se avisa la recuperacion: la entrega pide mostrar incidentes y
         # recuperaciones, no solo las caidas.
         send_resolved: true
+        # El asunto por defecto pega todas las etiquetas comunes y queda
+        # ilegible. Se arma con lo unico que hace falta para decidir si hay que
+        # levantarse: que paso, en que servicio, y si corresponde reiniciar.
+        #
+        # Sin la funcion 'default': Alertmanager usa text/template con un
+        # conjunto acotado de funciones y no incluye las de sprig. Y
+        # 'amtool check-config' no lo detecta, porque valida la sintaxis del
+        # archivo pero no ejecuta las plantillas: el error recien aparece al
+        # enviar, como fallo de notificacion.
+        headers:
+          Subject: >-
+            [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}]
+            {{ .CommonLabels.alertname }}
+            en {{ if .CommonLabels.servicio }}{{ .CommonLabels.servicio }}{{ else }}el monitoreo{{ end }}
+            ({{ .CommonLabels.accion }})

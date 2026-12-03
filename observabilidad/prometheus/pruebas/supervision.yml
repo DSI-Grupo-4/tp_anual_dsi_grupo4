@@ -1,0 +1,137 @@
+# Pruebas unitarias de las reglas de alerta.
+#
+#   docker run --rm -v "$PWD/prometheus:/p:ro" --entrypoint promtool \
+#     prom/prometheus:v2.53.0 test rules /p/pruebas/supervision.yml
+#
+# Viven fuera de reglas/ a proposito: ese directorio lo carga Prometheus con
+# 'rule_files: reglas/*.yml' y un archivo de pruebas ahi lo haria fallar al
+# arrancar.
+#
+# Lo que importa verificar no es que cada regla se dispare, sino que NO se
+# disparen cruzadas: que una dependencia caida no se interprete como proceso
+# caido, porque de esa distincion depende que un servicio se reinicie o no.
+#
+# La semantica se prueba con promql_expr_test, que compara el resultado de la
+# expresion y no el texto del mensaje: asi reescribir una descripcion no rompe
+# las pruebas. Una sola alerta se prueba completa, para verificar que el
+# templating del mensaje renderiza de verdad.
+rule_files:
+  - ../reglas/supervision.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Dependencia caida: el proceso responde, la base no.
+  - interval: 1m
+    name: dependencia caida no se confunde con proceso caido
+    input_series:
+      - series: 'probe_success{job="donatrack-liveness", servicio="servicio-donaciones", sonda="liveness"}'
+        values: "1 1 1 1 1 1 1"
+      - series: 'probe_success{job="donatrack-readiness", servicio="servicio-donaciones", sonda="readiness"}'
+        values: "1 1 0 0 0 0 0"
+    promql_expr_test:
+      # La condicion de "degradado" se cumple...
+      - expr: 'probe_success{sonda="readiness"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
+        eval_time: 6m
+        exp_samples:
+          - labels: 'probe_success{job="donatrack-readiness", servicio="servicio-donaciones", sonda="readiness"}'
+            value: 0
+      # ...y la de "caido" no, que es lo que impide el reinicio innecesario.
+      - expr: 'probe_success{sonda="liveness"} == 0'
+        eval_time: 6m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ServicioCaido
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ServicioSinRecuperar
+        exp_alerts: []
+
+  # Proceso caido: no responde ninguna de las dos sondas.
+  - interval: 1m
+    name: proceso caido no se confunde con dependencia caida
+    input_series:
+      - series: 'probe_success{job="donatrack-liveness", servicio="servicio-logistica", sonda="liveness"}'
+        values: "1 0 0 0 0 0 0 0 0"
+      - series: 'probe_success{job="donatrack-readiness", servicio="servicio-logistica", sonda="readiness"}'
+        values: "1 0 0 0 0 0 0 0 0"
+    promql_expr_test:
+      - expr: 'probe_success{sonda="liveness"} == 0'
+        eval_time: 3m
+        exp_samples:
+          - labels: 'probe_success{job="donatrack-liveness", servicio="servicio-logistica", sonda="liveness"}'
+            value: 0
+      # readiness tambien esta en 0, pero la condicion de "degradado" exige
+      # liveness UP, asi que no se cumple: un proceso caido no se reporta como
+      # dependencia caida.
+      - expr: 'probe_success{sonda="readiness"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
+        eval_time: 3m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DependenciaCaida
+        exp_alerts: []
+      # A los 3 minutos el autorestart todavia tiene margen...
+      - eval_time: 3m
+        alertname: ServicioSinRecuperar
+        exp_alerts: []
+      # ...a los 8 ya no, y el mensaje tiene que nombrar la unidad concreta.
+      - eval_time: 8m
+        alertname: ServicioSinRecuperar
+        exp_alerts:
+          - exp_labels:
+              job: donatrack-liveness
+              servicio: servicio-logistica
+              sonda: liveness
+              severity: critical
+              accion: investigar
+            exp_annotations:
+              resumen: "servicio-logistica sigue caido y el autorestart no lo recupero"
+              descripcion: >-
+                Seis minutos cubren varios ciclos de reinicio. Lo mas probable
+                es que la unidad haya agotado el tope de 3 arranques en 5
+                minutos y haya quedado en failed, que es el cortacircuitos
+                funcionando: deja de reintentar a proposito. Revisar con
+                'systemctl --user status donatrack@servicio-logistica.service' y
+                'journalctl --user -u donatrack@servicio-logistica.service'.
+
+  # Ciclo de reinicios: el servicio entra y sale de servicio sin parar. Es el
+  # anti-patron que el diseño debe evitar, y tiene que avisarse como tal.
+  - interval: 1m
+    name: ciclo de reinicios se detecta como inestabilidad
+    input_series:
+      - series: 'probe_success{job="donatrack-liveness", servicio="servicio-incentivos", sonda="liveness"}'
+        values: "1 0 1 0 1 0 1 0"
+    promql_expr_test:
+      - expr: 'changes(probe_success{sonda="liveness"}[15m]) >= 4'
+        eval_time: 7m
+        exp_samples:
+          - labels: '{job="donatrack-liveness", servicio="servicio-incentivos", sonda="liveness"}'
+            value: 7
+
+  # Una caida unica no debe leerse como inestabilidad: si no, cada reinicio
+  # normal dispararia la alerta critica.
+  - interval: 1m
+    name: una caida unica no dispara inestabilidad
+    input_series:
+      - series: 'probe_success{job="donatrack-liveness", servicio="servicio-notificaciones", sonda="liveness"}'
+        values: "1 1 1 0 0 0 0 0"
+    promql_expr_test:
+      - expr: 'changes(probe_success{sonda="liveness"}[15m]) >= 4'
+        eval_time: 7m
+        exp_samples: []
+
+  # El sondeador caido deja ciegas a todas las reglas anteriores, asi que tiene
+  # que alertar por si mismo.
+  - interval: 1m
+    name: sondeador caido alerta por si mismo
+    input_series:
+      - series: 'up{job="blackbox", instance="blackbox:9115"}'
+        values: "1 0 0 0 0"
+    promql_expr_test:
+      - expr: 'up{job="blackbox"} == 0'
+        eval_time: 4m
+        exp_samples:
+          - labels: 'up{instance="blackbox:9115", job="blackbox"}'
+            value: 0
