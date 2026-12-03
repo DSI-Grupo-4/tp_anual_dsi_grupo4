@@ -2,7 +2,7 @@
 <!--
   Página de error única. La usan tanto Spring (rutas inexistentes, errores no
   manejados) como WebExceptionHandler (errores de las APIs). Muestra el texto
-  según el status: 400, 403, 404 y 503 tienen el suyo; el resto usa el de 500.
+  según el status: 400, 403, 404, 409, 413, 429 y 503 tienen el suyo; el resto usa el de 500.
 -->
 <html lang="es" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout/publico :: layout(#{${@paginasError.titulo(status)}}, ~{::contenido}, _)}">
@@ -20,7 +20,7 @@
     <div class="fila">
       <a class="boton boton--primario" th:href="@{/}" th:text="#{error.volver-inicio}">Volver al inicio</a>
       <!-- href vacío = recargar la misma dirección -->
-      <a class="boton boton--secundario" th:if="${@paginasError.codigo(status) == 503}" href="" th:text="#{error.reintentar}">Reintentar</a>
+      <a class="boton boton--secundario" th:if="${@paginasError.codigo(status) == 503 or @paginasError.codigo(status) == 429}" href="" th:text="#{error.reintentar}">Reintentar</a>
     </div>
   </div>
 </th:block>
