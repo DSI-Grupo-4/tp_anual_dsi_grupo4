@@ -2,7 +2,30 @@
 
 Esta carpeta contiene Prometheus, Grafana, su configuración y un dashboard aprovisionado. Los cinco servicios exponen métricas con Actuator/Micrometer. No cambia el modelo de dominio ni requiere que el stack esté encendido para ejecutar los servicios.
 
-## Levantar en Windows
+## Inicio integrado en los scripts del repositorio
+
+Desde la raíz, ` .\run-servicios.ps1 ` (Windows) o `bash run-servicios.sh up` (Linux) prepara los secretos si faltan y levanta también Prometheus y Grafana antes de iniciar las aplicaciones. No hace falta ejecutar la preparación por separado.
+
+Para iniciar solo observabilidad:
+
+```powershell
+.\run-servicio.ps1 observabilidad
+# O seleccionar un componente:
+.\run-servicio.ps1 prometheus
+.\run-servicio.ps1 grafana
+```
+
+```bash
+bash run-servicio.sh observabilidad
+bash run-servicio.sh prometheus
+bash run-servicio.sh grafana
+```
+
+`grafana` inicia también Prometheus como fuente de datos. `prometheus` inicia solamente ese componente y no apaga otros contenedores ya iniciados. Los servicios Java individuales mantienen su comportamiento: por ejemplo, `run-servicio web` no inicia observabilidad automáticamente. Los componentes Docker quedan en segundo plano; no se detienen al cerrar la terminal.
+
+En Bash, `run-servicios.sh down`, `status` y `logs grafana`/`logs prometheus` también incluyen observabilidad. En Windows, `stop-servicios.ps1` conserva su comportamiento; detener observabilidad con `docker compose -f observabilidad/docker-compose.yml down`.
+
+## Levantar en Windows (alternativa manual)
 
 Desde la raíz del repositorio, con Docker Desktop iniciado:
 

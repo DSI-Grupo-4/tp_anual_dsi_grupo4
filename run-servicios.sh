@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Compila y levanta los servicios implementados y la infraestructura local.
-# Si existe keycloak/.env, también inicia Keycloak y configura el realm.
+# Si existe keycloak/.env, tambiÃ©n inicia Keycloak y configura el realm.
 #
 # Uso: ./run-servicios.sh [build|up [--sin-keycloak]|down|status|logs <servicio>]
 #   (sin argumentos equivale a "up")
@@ -63,7 +63,7 @@ build() {
     if mvn -q -pl "$name" -am -DskipTests package > "$LOG_DIR/$name-build.log" 2>&1; then
       echo "    OK"
     else
-      echo "    FALLÓ (ver $LOG_DIR/$name-build.log)"
+      echo "    FALLÃ“ (ver $LOG_DIR/$name-build.log)"
       failed+=("$name")
     fi
   done
@@ -78,7 +78,7 @@ find_jar() {
     ! -name "*-sources.jar" ! -name "*.original" 2>/dev/null | head -n1
 }
 
-# Lee KEY=VALUE sin evaluar el contenido como código de shell. Acepta valores
+# Lee KEY=VALUE sin evaluar el contenido como codigo de shell. Acepta valores
 # delimitados por comillas y CRLF para que los .env funcionen igual en Windows.
 load_env_file() {
   local file="$1" line key value
@@ -138,7 +138,7 @@ validate_keycloak_env() {
       value="$ENV_VALUE"
     fi
     if [[ ! "$value" =~ ^[A-Za-z0-9._~-]{16,}$ || "$value" == definir-* || "$value" == pegar-* ]]; then
-      echo "Configurá un KEYCLOAK_CLIENT_SECRET válido para $service (en keycloak/.env o en su .env local)." >&2
+      echo "ConfigurÃ¡ un KEYCLOAK_CLIENT_SECRET vÃ¡lido para $service (en keycloak/.env o en su .env local)." >&2
       return 1
     fi
   done
@@ -151,13 +151,13 @@ remove_previous_admin_password() {
   awk '!/^[[:space:]]*KEYCLOAK_ADMIN_PASSWORD_PREVIOUS=/' "$KEYCLOAK_ENV" > "$temp_file"
   chmod 600 "$temp_file"
   mv "$temp_file" "$KEYCLOAK_ENV"
-  echo "Se retiró la contraseña anterior de administrador del archivo local después de la rotación."
+  echo "Se retirÃ³ la contraseÃ±a anterior de administrador del archivo local despuÃ©s de la rotaciÃ³n."
 }
 
 ensure_credentials_env() {
   local cred_file="$INCENTIVOS_DIR/credentials.env"
   if [[ ! -f "$cred_file" ]]; then
-    echo "==> No existe $cred_file; se crea vacío (completarlo si el workflow requiere credenciales de Discord/Sheets)."
+    echo "==> No existe $cred_file; se crea vacÃ­o (completarlo si el workflow requiere credenciales de Discord/Sheets)."
     touch "$cred_file"
   fi
 }
@@ -179,23 +179,23 @@ start_keycloak() {
   echo "==> Levantando Keycloak..."
   compose_auth up -d keycloak || return 1
 
-  echo "    Esperando a que Keycloak esté sano (hasta 3 minutos)..."
+  echo "    Esperando a que Keycloak estÃ© sano (hasta 3 minutos)..."
   local health=""
   for _ in $(seq 1 90); do
     health="$(docker inspect --format '{{.State.Health.Status}}' donatrack-keycloak 2>/dev/null || true)"
     [[ "$health" == "healthy" ]] && break
     if [[ "$health" == "unhealthy" ]]; then
-      echo "Keycloak quedó unhealthy. Revisá: docker logs donatrack-keycloak --tail 100" >&2
+      echo "Keycloak quedÃ³ unhealthy. RevisÃ¡: docker logs donatrack-keycloak --tail 100" >&2
       return 1
     fi
     sleep 2
   done
   if [[ "$health" != "healthy" ]]; then
-    echo "Keycloak no quedó healthy a tiempo. Revisá: docker logs donatrack-keycloak --tail 100" >&2
+    echo "Keycloak no quedÃ³ healthy a tiempo. RevisÃ¡: docker logs donatrack-keycloak --tail 100" >&2
     return 1
   fi
 
-  echo "==> Aplicando configuración del realm donatrack..."
+  echo "==> Aplicando configuraciÃ³n del realm donatrack..."
   compose_auth run --rm --no-deps keycloak-config || return 1
   remove_previous_admin_password
 }
@@ -219,14 +219,14 @@ start_java_service() {
   local pid_file="$PID_DIR/$name.pid"
 
   if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
-    echo "==> $name ya está corriendo (PID $(cat "$pid_file"), puerto $port)"
+    echo "==> $name ya estÃ¡ corriendo (PID $(cat "$pid_file"), puerto $port)"
     return 0
   fi
 
   local jar
   jar="$(find_jar "$name")"
   if [[ -z "$jar" ]]; then
-    echo "!! No se encontró el jar de $name. Corré '$0 build' primero." >&2
+    echo "!! No se encontrÃ³ el jar de $name. CorrÃ© '$0 build' primero." >&2
     return 1
   fi
 
@@ -272,7 +272,7 @@ stop_java_service() {
 }
 
 stop_infra() {
-  echo "==> Deteniendo infraestructura (incluido Keycloak si está arriba)..."
+  echo "==> Deteniendo infraestructura (incluido Keycloak si estÃ¡ arriba)..."
   compose_base --profile auth down
 }
 
@@ -288,14 +288,15 @@ up() {
     [[ -n "$(find_jar "$name")" ]] || missing=1
   done
   if [[ "$missing" -eq 1 ]]; then
-    build || echo "==> Sigo con lo que sí compiló."
+    build || echo "==> Sigo con lo que sÃ­ compilÃ³."
   fi
 
+  bash "$ROOT_DIR/run-servicio.sh" observabilidad || return 1
   start_infra || return 1
   if [[ "$with_auth" == "1" ]]; then
     start_keycloak || return 1
   elif [[ "$requested" != "--sin-keycloak" ]]; then
-    echo "==> No se encontró keycloak/.env; se levantará el sistema sin autenticación."
+    echo "==> No se encontrÃ³ keycloak/.env; se levantarÃ¡ el sistema sin autenticaciÃ³n."
   fi
 
   for name in $(implemented_services); do
@@ -306,20 +307,22 @@ up() {
   status
   echo ""
   echo "Cliente web: http://localhost:${PORTS[servicio-web]}"
+  echo "Prometheus: http://localhost:9090 | Grafana: http://localhost:3000"
 }
 
 down() {
   for name in $(implemented_services); do
     stop_java_service "$name"
   done
-  stop_infra
+  stop_infra || return 1
+  docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" down
 }
 
 status() {
   echo "Servicios:"
   for name in "${SERVICE_ORDER[@]}"; do
     if ! is_implemented "$name"; then
-      echo "  [N/A]  $name (sin código todavía)"
+      echo "  [N/A]  $name (sin cÃ³digo todavÃ­a)"
       continue
     fi
     local pid_file="$PID_DIR/$name.pid"
@@ -330,6 +333,8 @@ status() {
     fi
   done
   echo ""
+  echo "Observabilidad:"
+  docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" ps
   echo "Infraestructura:"
   local running
   running="$(compose_base --profile auth ps --status running --format '{{.Service}}' 2>/dev/null)"
@@ -349,6 +354,9 @@ logs() {
     exit 1
   fi
   case "$name" in
+    grafana|prometheus)
+      docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" logs -f "$name"
+      ;;
     n8n|mysql|rabbitmq|mongo|adminer|mailpit|keycloak)
       compose_base --profile auth logs -f "$name"
       ;;
@@ -356,6 +364,7 @@ logs() {
   esac
 }
 
+cd -- "$ROOT_DIR"
 cmd="${1:-up}"
 [[ $# -gt 0 ]] && shift
 case "$cmd" in
