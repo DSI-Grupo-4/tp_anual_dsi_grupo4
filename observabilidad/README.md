@@ -164,6 +164,12 @@ docker compose -f ../docker-compose.integration.yml up -d mailpit
 Esta configurado con `send_resolved: true`, asi que tambien avisa la
 recuperacion y no solo la caida.
 
+El aviso de recuperacion **no llega al instante**: sale en el siguiente ciclo del
+grupo, hasta `group_interval` despues del aviso de la caida. Medido en una prueba:
+caida avisada 21:44:31, recuperada 21:49:31, o sea los 5 minutos configurados.
+Conviene tenerlo en cuenta al demostrarlo, para no buscar una falla donde solo
+hay que esperar.
+
 Lo `critical` avisa a los 10s y repite cada hora; lo `info` agrupa 5 minutos y
 repite cada 24h, porque es aviso temprano y no incidente.
 
