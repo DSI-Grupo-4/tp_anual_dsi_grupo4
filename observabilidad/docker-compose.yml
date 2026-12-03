@@ -2,14 +2,22 @@
 # docker-compose.integration.yml) para poder levantarlo y bajarlo sin tocar la
 # infraestructura de la aplicacion.
 #
+# Todos los puertos se publican SOLO en 127.0.0.1. Son interfaces de
+# administracion sin autenticacion propia (Prometheus y Alertmanager no piden
+# usuario), asi que en un servidor con IP publica exponerlas en 0.0.0.0 las deja
+# abiertas a internet. Para llegar desde afuera va un proxy inverso adelante.
+#
+# Los secretos (token del raspado, clave de Grafana) los genera ./preparar.sh en
+# .runtime/ y quedan fuera de Git.
+#
 # Importante: estos contenedores tienen politica de reinicio, pero eso solo los
 # cubre a ellos. Los servicios Java corren como procesos del equipo y su
-# supervision es un mecanismo aparte.
+# supervision es un mecanismo aparte, en supervision/.
 name: donatrack-observabilidad
 
 services:
   prometheus:
-    image: prom/prometheus:v2.53.0
+    image: prom/prometheus:v3.5.0
     container_name: donatrack-prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -20,17 +28,15 @@ services:
       - --web.enable-lifecycle
       # Sin esto, el enlace "Source" de los correos de alerta apunta al
       # hostname del contenedor y no se puede abrir desde el navegador.
-      - --web.external-url=http://localhost:9090
+      - --web.external-url=${PROMETHEUS_EXTERNAL_URL:-http://localhost:9090}
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/reglas:/etc/prometheus/reglas:ro
       - ./prometheus/targets:/etc/prometheus/targets:ro
-      # Token con el que se autoriza el raspado. Lo genera ./preparar.sh y queda
-      # fuera de Git.
       - ./.runtime/metrics-token:/run/secrets/metrics-token:ro
       - prometheus-data:/prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     # Necesario para alcanzar los procesos Java del equipo desde el contenedor.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -46,12 +52,12 @@ services:
       - --storage.path=/alertmanager
       # Idem Prometheus: el enlace "View in Alertmanager" de los correos sale
       # con el hostname del contenedor si no se declara la URL externa.
-      - --web.external-url=http://localhost:9093
+      - --web.external-url=${ALERTMANAGER_EXTERNAL_URL:-http://localhost:9093}
     volumes:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager-data:/alertmanager
     ports:
-      - "9093:9093"
+      - "127.0.0.1:9093:9093"
     # Para llegar al SMTP de Mailpit, publicado en el equipo.
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -68,28 +74,30 @@ services:
     volumes:
       - ./blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
     ports:
-      - "9115:9115"
+      - "127.0.0.1:9115:9115"
     # Las rutas de salud tambien estan en los procesos del equipo.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:11.1.0
+    image: grafana/grafana:12.1.1
     container_name: donatrack-grafana
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-donatrack}
+      GF_SECURITY_ADMIN_USER: admin
+      # La clave se genera aleatoria en ./preparar.sh; no hay una por defecto.
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-password
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
+      - ./.runtime/grafana-password:/run/secrets/grafana-password:ro
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       # Tableros versionados. Van en un directorio aparte del de proveedores
       # porque Grafana trata todos los archivos del directorio del proveedor
       # como tableros.
-      - ./grafana/tableros:/etc/grafana/tableros:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
     restart: unless-stopped

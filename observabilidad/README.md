@@ -1,33 +1,69 @@
-# Observabilidad — Prometheus, Alertmanager y Grafana
+# Observabilidad — metricas, sondas, alertas y tableros
 
-Stack de monitoreo de DonaTrack. Vive en su propio proyecto Compose
+Stack de monitoreo de DonaTrack: Prometheus, Alertmanager, Grafana y un
+sondeador de salud. Vive en su propio proyecto Compose
 (`donatrack-observabilidad`), separado de `docker-compose.integration.yml`, para
 poder levantarlo y bajarlo sin tocar la infraestructura de la aplicacion.
 
-La decision de supervision de procesos y la politica de reinicios estan en
-`PERSONA3-monitoreo-y-autorestart.md`, en la raiz del repo.
+Los cinco servicios exponen metricas con Actuator/Micrometer. Nada de esto cambia
+el modelo de dominio, y los servicios arrancan igual con el stack apagado.
+
+Este directorio reune el trabajo de dos partes de la entrega: las metricas, las
+etiquetas y los tableros de aplicacion por un lado, y las sondas de salud, las
+reglas de alerta, los avisos y el tablero de incidentes por el otro. La decision
+de supervision de procesos y la politica de reinicios estan en
+`PERSONA3-monitoreo-y-autorestart.md`, en la raiz del repo, y el supervisor en
+`supervision/`.
 
 ## Levantar y bajar
 
+Desde la raiz, `./run-servicios.sh up` (o `.\run-servicios.ps1` en Windows)
+prepara los secretos si faltan y levanta tambien el stack antes de iniciar las
+aplicaciones. No hace falta ejecutar la preparacion por separado.
+
+Para levantar solo observabilidad:
+
+```bash
+bash run-servicio.sh observabilidad   # Prometheus y Grafana
+bash run-servicio.sh prometheus       # solo Prometheus
+bash run-servicio.sh grafana          # Grafana, y Prometheus como fuente de datos
+```
+
+```powershell
+.\run-servicio.ps1 observabilidad
+```
+
+O el proyecto Compose completo, con Alertmanager y el sondeador incluidos:
+
 ```bash
 cd observabilidad
-docker compose up -d      # levanta Prometheus, Alertmanager y Grafana
+./preparar.sh             # genera el token del raspado y la clave de Grafana
+docker compose up -d
 docker compose down       # los baja y libera los puertos
 docker compose down -v    # ademas borra las series y los tableros guardados
 ```
 
 | Componente | URL | Acceso |
 |---|---|---|
-| Prometheus | http://localhost:9090 | abierto |
-| Alertmanager | http://localhost:9093 | abierto |
-| Grafana | http://localhost:3000 | `admin` / `donatrack` |
-| Sondeador de salud | http://localhost:9115 | abierto |
+| Prometheus | http://localhost:9090 | sin autenticacion |
+| Alertmanager | http://localhost:9093 | sin autenticacion |
+| Grafana | http://localhost:3000 | `admin`, clave en `.runtime/grafana-password` |
+| Sondeador de salud | http://localhost:9115 | sin autenticacion |
 
-Las credenciales de Grafana se pisan con `GRAFANA_USER` y `GRAFANA_PASSWORD`.
+**Los cuatro publican sus puertos solo en `127.0.0.1`.** Prometheus y
+Alertmanager no tienen autenticacion propia, asi que en un servidor con IP
+publica exponerlos en `0.0.0.0` los deja abiertos a internet. Para llegar desde
+afuera va un proxy inverso adelante.
 
-El datasource de Prometheus se provisiona solo desde
-`grafana/provisioning/datasources/`, y queda marcado como no editable para que la
-configuracion viva en el repo y no en la base de Grafana.
+`run-servicios.sh down`, `status` y `logs prometheus|grafana|alertmanager|blackbox`
+tambien incluyen observabilidad. En Windows, `stop-servicios.ps1` conserva su
+comportamiento; el stack se baja con
+`docker compose -f observabilidad/docker-compose.yml down`. Bajar sin `-v`
+conserva las series y la configuracion de Grafana en volumenes.
+
+El datasource de Prometheus se provisiona desde
+`grafana/provisioning/datasources/` con un `uid` fijo, y queda marcado como no
+editable para que la configuracion viva en el repo y no en la base de Grafana.
 
 ## Que se recolecta
 
@@ -61,6 +97,22 @@ reinicia o solo se alerta. La consulta es
 
 Verificado con el MySQL de Donaciones apagado: `liveness` sigue en 1 y
 `readiness` pasa a 0, sin que el servicio se reinicie.
+
+### Metricas de aplicacion
+
+| Métrica | Alcance |
+| --- | --- |
+| HTTP | Cantidad, estado de respuesta, duración e histograma p95 por ruta normalizada |
+| JVM/proceso | Memoria, CPU, GC, threads y tiempo de ejecución disponibles por Actuator |
+| HikariCP | Pools JDBC en los servicios que usan SQL; no aplica a web ni MongoDB |
+| `donatrack_operacion_seconds_count/sum/max` | Cantidad, tiempo acumulado y máximo de operaciones; `resultado=exito/error` |
+| `donatrack_integracion_pendientes` | Archivos JSON en bandejas locales: notificaciones, incentivos y cuentas de Donaciones; notificaciones de Incentivos |
+
+Operaciones: `matchmaking`, `planificar_rutas`, `registrar_plan_externo`, `verificar_misiones`, `cerrar_ranking`, `enviar_email`, `enviar_sms`, `enviar_whatsapp`. El contador de notificaciones mide intentos reales de invocar el adaptador; una repetición deduplicada no incrementa el contador. `exito` significa que el adaptador retornó sin excepción, no que el destinatario leyó el mensaje. Los timers incluyen errores y conservan la excepción original. Sus contadores se reinician con el proceso; usar `rate`/`increase` para ventanas de tiempo.
+
+Las bandejas se cuentan sin leer ni modificar los mensajes. Cero significa directorio ausente o sin JSON; `NaN` significa error de lectura. No representan la profundidad de RabbitMQ. El conteo recorre el directorio al recolectar métricas: para volúmenes muy grandes conviene sustituirlo por un snapshot periódico.
+
+Las etiquetas comunes son `application` y `environment` (variable `APP_ENV`, por defecto `local`). No se agregan IDs, contactos, emails ni URLs libres a las etiquetas de negocio. Web conserva sus métricas técnicas y no duplica las operaciones medidas en los backends.
 
 ## Dos detalles que no son obvios
 
@@ -206,26 +258,32 @@ como un `if`/`else`. Ademas desiste del envio ante un error de plantilla
 
 ## Tableros
 
-Hay uno: **DonaTrack — incidentes y recuperaciones**, en la carpeta `DonaTrack`.
+Tres, en la carpeta `DonaTrack`:
 
-    http://localhost:3000/d/donatrack-incidentes
+| Tablero | Para que | URL |
+|---|---|---|
+| DonaTrack — incidentes y recuperaciones | caidas, degradaciones y autorestart | `/d/donatrack-incidentes` |
+| DonaTrack | metricas de aplicacion: HTTP, JVM, pools, operaciones | `/d/donatrack` |
+| DonaTrack — rate limiting | rechazos 429 por categoria y solicitante | `/d/donatrack-rate-limiting` |
 
-Vive en `grafana/tableros/incidentes.json` y lo carga el proveedor
-`grafana/provisioning/dashboards/tableros.yml`. Esta en el repo y no en la base
-de Grafana, de modo que se recrea igual en cualquier instalacion. Por eso tambien
-el datasource declara `uid: prometheus` fijo: sin eso Grafana genera un uid
-distinto por instalacion y los paneles del archivo apuntarian a un datasource
-inexistente.
+Los tres viven en `grafana/dashboards/` y los carga **un solo** proveedor,
+`grafana/provisioning/dashboards/donatrack.yml`. Que sea uno importa: dos
+proveedores con el mismo nombre chocan en el provisioning y Grafana descarta uno
+sin decirlo en la interfaz.
 
-Los JSON van en `grafana/tableros/` y no junto al proveedor: Grafana trata todos
-los archivos del directorio del proveedor como tableros, e intentaria leer el
-`.yml` como uno.
+Estan en el repo y no en la base de Grafana, de modo que se recrean iguales en
+cualquier instalacion. Por eso tambien el datasource declara `uid: prometheus`
+fijo: sin eso Grafana genera un uid distinto por instalacion y los paneles de los
+archivos apuntarian a un datasource inexistente.
+
+Los JSON no van junto al proveedor: Grafana trata todos los archivos del
+directorio del proveedor como tableros, e intentaria leer el `.yml` como uno.
 
 `allowUiUpdates: false`, asi que los cambios hechos a mano en la interfaz no
 sobreviven a un reinicio. Para modificar un panel conviene editarlo en la
 interfaz, exportarlo con **Share > Export > Save to file** y reemplazar el JSON.
 
-El tablero tiene cinco secciones:
+El tablero de incidentes tiene cinco secciones:
 
 | Seccion | Que muestra |
 |---|---|
@@ -245,12 +303,12 @@ El panel **"Tiempo desde el ultimo arranque"** es la evidencia directa del
 autorestart: cae a cero en cada reinicio, asi que un diente de sierra ahi se
 corresponde con un tramo rojo en la linea de `liveness`.
 
-Las tres primeras secciones se apoyan en las sondas y **funcionan con Keycloak
-apagado**. La ultima necesita el raspado autorizado (ver mas abajo); sin
-credencial queda vacia y el resto del tablero sigue sirviendo.
+Las tres primeras secciones se apoyan en las sondas, que no llevan token, asi
+que **funcionan aunque el raspado de metricas este sin autorizar**. La ultima
+necesita el token (ver mas abajo); sin el queda vacia y el resto del tablero
+sigue sirviendo.
 
 El selector `Servicio` de arriba filtra todos los paneles a la vez.
-
 ## Con la seguridad activada
 
 Con `SEGURIDAD_HABILITADA=true`, `/actuator/prometheus` exige rol de
@@ -321,25 +379,69 @@ Importa que sea una cadena aparte y no un permiso dentro de la existente:
 en la cabecera no lo autenticaba y el raspado terminaba redirigido al formulario
 de login (302), no en 401. Con la cadena propia los cinco modulos se comportan
 igual, sin importar como autentican a las personas.
+### Repartir el token a otras maquinas
+
+`spring.config.import` busca `observabilidad/.env` desde la raiz o desde la
+carpeta del modulo, y no reemplaza la carga de los `.env` que ya existian. Al
+correr un jar desde otra ubicacion hay que pasar `OBS_METRICS_TOKEN` como
+variable de entorno.
+
+Para raspar servicios en otras maquinas, editar `prometheus/targets/local.yml` o
+agregar archivos `.yml` en ese directorio, con su IP, su puerto y sus etiquetas
+`application`/`environment`. El token se reparte por secretos o variables locales
+en cada host, y tiene que ser el mismo que lee Prometheus de
+`.runtime/metrics-token`. En redes no confiables, configurar HTTPS en el raspado
+antes de transmitir el Bearer.
+
+## Pruebas automatizadas
+
+```powershell
+mvn "-Dtest=SeguridadMetricasTest,MetricasOperacionesTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+mvn test
+```
+
+La primera comprueba autorización, exportación Prometheus, etiquetas, salud y preservación del resultado/excepción al medir operaciones. La segunda es la regresión completa del repositorio y puede requerir Docker para Testcontainers.
+## Integración con el resto del equipo
+
+- **Persona 2:** sumar Loki/Tempo y recolectores en este Compose, provisionar
+  nuevos datasources con UID propio y nuevos dashboards. Reutilizar
+  `application`/`environment`; incorporar correlación sin convertir IDs de trazas
+  o de usuarios en etiquetas de métricas.
+- **Persona 3:** hecho. Las sondas de salud, las reglas de alerta, Alertmanager,
+  el tablero de incidentes y el supervisor de procesos están en este directorio y
+  en `supervision/`.
+- **Persona 4:** rate limiting implementado; ver [RATE-LIMITING.md](RATE-LIMITING.md)
+  y el tablero `donatrack-rate-limiting`.
+- **Persona 5:** incorporar métricas de GraphQL/gRPC según la interfaz elegida.
+  Acordar nombres antes de agregar paneles.
+
+Agregar tableros como otros JSON en `grafana/dashboards/`; no editarlos solo
+desde la interfaz, porque la fuente versionada es el archivo. Las configuraciones
+técnicas Java están en el paquete `observabilidad` de cada módulo; no se
+agregaron clases al dominio.
+
+El rate limiting **no alcanza a `/actuator/**`**: está excluido a propósito en
+`donatrack.rate-limit.excluidos`. Si alguna vez entrara, el sondeo empezaría a
+recibir 429 y se dispararían alertas falsas.
 
 ## Que falta
 
-Nada de lo que depende de este directorio. Las reglas de alerta estan en
-`prometheus/reglas/` con sus pruebas en `prometheus/pruebas/`, el tablero en
-`grafana/tableros/`, la credencial del raspador resuelta con el cliente
-`prometheus` del realm, y el supervisor de procesos que actua sobre las sondas en
-`supervision/`, que tiene su propio README.
+Nada de lo que depende de este directorio. Las metricas y sus etiquetas, las
+sondas, las reglas de alerta con sus pruebas, los avisos, los tres tableros y la
+autorizacion del raspado estan todos aca; el supervisor de procesos que actua
+sobre las sondas esta en `supervision/`, con su propio README.
 
 Lo que queda abierto es de alcance mas amplio que el monitoreo:
 
-- **Un solo tablero.** Alcanza para incidentes y recuperaciones, que es lo que
-  este directorio tiene que mostrar. Logs y trazas son de otra persona del
-  equipo y van a querer sus propios paneles.
-- **Las etiquetas `application` y `environment`** las pone cada servicio y
-  todavia no se acordaron con quien centraliza los logs; si se renombran, hay
-  que rehacer las consultas del tablero.
-- **El rate limiting no debe alcanzar `/actuator/**`.** Si limita esas rutas, el
-  sondeo empieza a recibir 429 y se van a disparar alertas falsas.
+- **Faltan logs y trazas.** Son de otra persona del equipo y van a querer sus
+  propios datasources y paneles. Sin eso, el tablero muestra *que* se cayo y
+  *cuando*, pero no *por que*.
+- **Nada actua sobre un contenedor `unhealthy`.** Los healthchecks de MySQL,
+  Mongo, RabbitMQ y Keycloak existen, pero Docker no reinicia por `unhealthy`:
+  `unless-stopped` no reacciona a eso. La recuperacion automatica cubre hoy los
+  procesos Java, no los contenedores.
+- **En un servidor publico hay que poner un proxy inverso** delante de Grafana y
+  cerrar el resto: Prometheus y Alertmanager no tienen autenticacion propia.
 
 ## Verificado de punta a punta
 
@@ -360,7 +462,6 @@ Y del raspado autorizado y el tablero:
 | Endpoints de metricas | los cinco: **401 sin token, 200 con token** |
 | Sondas de salud | siguen en 200 sin token |
 | Targets del job de metricas | los cinco `up`, sin `lastError` |
-| Rol del token | `azp=prometheus`, `realm_access.roles` incluye `ADMIN` |
 | Consultas del tablero | las 11 devuelven series; 5xx y alertas vacias por no haber nada roto |
 | Pruebas de las reglas | 8 casos, `promtool test rules` SUCCESS |
 | Incidente (proceso muerto a mano) | `liveness=0`, `readiness=0`, `ServicioCaido` con `accion=reiniciar` |

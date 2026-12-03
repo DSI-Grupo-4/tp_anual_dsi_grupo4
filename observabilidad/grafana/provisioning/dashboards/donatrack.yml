@@ -3,18 +3,20 @@ apiVersion: 1
 # Los tableros se cargan desde archivos del repo, no desde la base de Grafana:
 # asi quedan versionados y se recrean iguales en cualquier instalacion.
 #
-# Los JSON van en ../../tableros y no en este directorio a proposito: Grafana
-# lee de aca los proveedores (este archivo), y mezclarlos con los tableros hace
-# que intente interpretar el proveedor como tablero.
+# Un solo proveedor para los tres tableros. Dos proveedores con el mismo nombre
+# chocan en el provisioning y Grafana descarta uno sin avisar en la interfaz.
+#
+# Los JSON no van en este directorio: Grafana lee de aca los proveedores, y
+# mezclarlos hace que intente interpretar el proveedor como tablero.
 providers:
   - name: DonaTrack
     orgId: 1
     folder: DonaTrack
     type: file
+    disableDeletion: false
     # Evita que un cambio hecho a mano en la interfaz borre el tablero del repo:
     # con esto Grafana lo vuelve a escribir desde el archivo.
-    disableDeletion: false
     allowUiUpdates: false
     options:
-      path: /etc/grafana/tableros
+      path: /var/lib/grafana/dashboards
       foldersFromFilesStructure: false

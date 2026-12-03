@@ -4,6 +4,7 @@ import ar.edu.utn.frba.dds.web.error.AccesoDenegadoException;
 import ar.edu.utn.frba.dds.web.error.BackendException;
 import ar.edu.utn.frba.dds.web.error.BackendNoDisponibleException;
 import ar.edu.utn.frba.dds.web.error.BackendRechazoException;
+import ar.edu.utn.frba.dds.web.error.DemasiadasSolicitudesException;
 import ar.edu.utn.frba.dds.web.error.RecursoNoEncontradoException;
 import ar.edu.utn.frba.dds.web.error.ServicioBackend;
 import ar.edu.utn.frba.dds.web.error.SesionVencidaException;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.web.client.RestClient;
@@ -57,10 +59,21 @@ public final class ManejoErroresApi {
             case 401 -> new SesionVencidaException(servicio, mensaje, null);
             case 403 -> new AccesoDenegadoException(servicio, mensaje);
             case 404 -> new RecursoNoEncontradoException(servicio, mensaje);
+            case 429 -> new DemasiadasSolicitudesException(servicio, mensaje,
+                    segundos(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)));
             case 502, 503, 504 -> new BackendNoDisponibleException(servicio, status, null);
             case 400, 409, 413, 422 -> new BackendRechazoException(servicio, status, mensaje, detalles(cuerpo));
             default -> new BackendException(servicio, status, mensaje, null);
         };
+    }
+
+    /** Retry-After en segundos; el formato de fecha HTTP que también admite el header no lo usan nuestras APIs. */
+    private static long segundos(String retryAfter) {
+        try {
+            return retryAfter == null ? 0 : Math.max(0, Long.parseLong(retryAfter.trim()));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static JsonNode leer(ClientHttpResponse response) {

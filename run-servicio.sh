@@ -2,7 +2,7 @@
 # Un servicio en primer plano; compatible con main, sin importar .env desde Spring.
 set -euo pipefail
 usage() {
-  echo "Uso: bash run-servicio.sh {donaciones|incentivos|notificaciones|logistica|web} [--skip-infrastructure] [--sin-keycloak]"
+  echo "Uso: bash run-servicio.sh {donaciones|incentivos|notificaciones|logistica|web|observabilidad|grafana|prometheus} [--skip-infrastructure] [--sin-keycloak]"
 }
 [[ ${1:-} == --help || ${1:-} == -h ]] && { usage; exit 0; }
 [[ $# -gt 0 ]] || { usage >&2; exit 1; }
@@ -13,6 +13,7 @@ case "$service" in
   notificaciones) port=8082; dependencies=(mysql rabbitmq mailpit); secret_key='' ;;
   logistica) port=8083; dependencies=(mongo); secret_key='' ;;
   web) port=8085; dependencies=(); secret_key=KEYCLOAK_WEB_CLIENT_SECRET ;;
+  observabilidad|grafana|prometheus) ;;
   *) usage >&2; exit 1 ;;
 esac
 skip_infrastructure=false; no_keycloak=false
@@ -24,6 +25,21 @@ for option in "$@"; do
   esac
 done
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# Observabilidad no requiere Maven, archivos de los servicios ni Keycloak.
+case "$service" in
+  observabilidad|grafana|prometheus)
+    if $skip_infrastructure || $no_keycloak; then
+      echo 'Las opciones de infraestructura/Keycloak solo aplican a servicios Java.' >&2; exit 1
+    fi
+    bash "$repo_root/observabilidad/preparar.sh"
+    targets=(prometheus)
+    [[ "$service" == prometheus ]] || targets+=(grafana)
+    docker compose -f "$repo_root/observabilidad/docker-compose.yml" up -d --wait --wait-timeout 180 "${targets[@]}"
+    echo 'Prometheus: http://localhost:9090'
+    [[ "$service" == prometheus ]] || echo 'Grafana: http://localhost:3000 (admin; clave en observabilidad/.runtime/grafana-password)'
+    exit 0
+    ;;
+esac
 module="servicio-$service"
 keycloak_env="$repo_root/keycloak/.env"
 declare -A shared_values=() service_values=()
@@ -43,7 +59,7 @@ read_env() {
     if [[ ${#value} -ge 2 && ( ( ${value:0:1} == '"' && ${value: -1} == '"' ) || ( ${value:0:1} == "'" && ${value: -1} == "'" ) ) ]]; then
       value=${value:1:${#value}-2}
     fi
-    # AsignaciÃ³n literal: nunca source/eval del archivo.
+    # AsignaciÃƒÂ³n literal: nunca source/eval del archivo.
     if [[ $destination == shared ]]; then shared_values["$key"]=$value; else service_values["$key"]=$value; fi
   done < "$file"
 }

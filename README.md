@@ -15,14 +15,6 @@
 <!-- TREE_START -->
 ```text
 .
-├── Dockerfile
-├── GUIA-LEVANTAR-SERVICIOS.md
-├── NOTIFICACIONES.md
-├── PERSONA5-parte3.md
-├── PERSONA5-parte4.md
-├── PERSONA5-parte5.md
-├── PERSONA5.md
-├── README.md
 ├── assets_md
 │   └── Diagrama_de_Despliegue_Inicial.png
 ├── cli.py
@@ -31,11 +23,10 @@
 │   ├── entrega4-requerimientos.md
 │   └── entrega5-requerimientos.md
 ├── contrato-ubicacion-para-persona4.md
-├── decisiones-persona5-borrador-parte5.md
-├── decisiones-persona5-borrador.md
 ├── decisiones.md
+├── decisiones-persona5-borrador.md
+├── decisiones-persona5-borrador-parte5.md
 ├── diagramas
-│   ├── SERVICIOS.json
 │   ├── arquitectura
 │   │   ├── componentes.puml
 │   │   └── img
@@ -45,14 +36,17 @@
 │   │   ├── incentivos.puml
 │   │   ├── logistica.puml
 │   │   └── notificaciones.puml
-│   └── der
-│       ├── donaciones.txt
-│       ├── incentivos.txt
-│       ├── logistica.txt
-│       ├── notificaciones.txt
-│       └── pdf
+│   ├── der
+│   │   ├── donaciones.txt
+│   │   ├── incentivos.txt
+│   │   ├── logistica.txt
+│   │   ├── notificaciones.txt
+│   │   └── pdf
+│   └── SERVICIOS.json
 ├── docker-compose.integration.yml
+├── Dockerfile
 ├── endpoints.md
+├── GUIA-LEVANTAR-SERVICIOS.md
 ├── keycloak
 │   ├── config
 │   │   └── configurar-realm.sh
@@ -85,6 +79,32 @@
 │   │   ├── crear-cuenta-donante.png
 │   │   └── iniciar-sesion.png
 │   └── principal.png
+├── NOTIFICACIONES.md
+├── observabilidad
+│   ├── alertmanager
+│   │   └── alertmanager.yml
+│   ├── blackbox
+│   │   └── blackbox.yml
+│   ├── docker-compose.yml
+│   ├── grafana
+│   │   ├── dashboards
+│   │   └── provisioning
+│   ├── preparar.ps1
+│   ├── preparar.sh
+│   ├── prometheus
+│   │   ├── prometheus.yml
+│   │   ├── pruebas
+│   │   ├── reglas
+│   │   └── targets
+│   ├── RATE-LIMITING.md
+│   ├── secretos
+│   │   └── client-secret
+│   └── VALIDACION.md
+├── PERSONA3-monitoreo-y-autorestart.md
+├── PERSONA5.md
+├── PERSONA5-parte3.md
+├── PERSONA5-parte4.md
+├── PERSONA5-parte5.md
 ├── pom.xml
 ├── render.yaml
 ├── run-servicio.ps1
@@ -98,18 +118,18 @@
 │       ├── main
 │       └── test
 ├── servicio-incentivos
-│   ├── Makefile
-│   ├── README.md
 │   ├── docker-compose.yml
+│   ├── Makefile
 │   ├── pom.xml
+│   ├── README.md
 │   ├── src
 │   │   ├── main
 │   │   └── test
 │   └── workflows
-│       ├── Workflow-Ranking.json
 │       ├── servicio-incentivos-difusion.json
 │       ├── servicio-incentivos.json
-│       └── servicio-insignias.json
+│       ├── servicio-insignias.json
+│       └── Workflow-Ranking.json
 ├── servicio-logistica
 │   ├── pom.xml
 │   └── src
@@ -121,17 +141,23 @@
 │       ├── main
 │       └── test
 ├── servicio-web
-│   ├── README.md
 │   ├── herramientas
 │   │   └── accesibilidad
 │   ├── pom.xml
+│   ├── README.md
 │   └── src
 │       ├── main
 │       └── test
 ├── stop-servicios.ps1
-└── stop-servicios.sh
+├── stop-servicios.sh
+└── supervision
+    ├── instalar.sh
+    ├── README.md
+    ├── Supervisor.java
+    └── systemd
+        └── donatrack-supervisor.service
 
-44 directories, 72 files
+57 directories, 85 files
 ```
 <!-- TREE_END -->
 

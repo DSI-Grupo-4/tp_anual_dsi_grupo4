@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$SkipBuild,
     [switch]$NoKeycloak
 )
@@ -140,6 +140,9 @@ if (-not (Test-Path -LiteralPath $credentialsEnv)) {
     New-Item -ItemType File -Path $credentialsEnv -Force | Out-Null
 }
 
+Write-Host 'Levantando Prometheus y Grafana...'
+& (Join-Path $repoRoot 'run-servicio.ps1') observabilidad
+
 Write-Host "Levantando infraestructura (RabbitMQ, MySQL, Mongo, Adminer, n8n y Mailpit)..."
 Invoke-Compose -Arguments @("up", "-d")
 # El webhook de n8n aparece después de importar y publicar el workflow.
@@ -267,3 +270,6 @@ Write-Host ""
 Write-Host ("Logs disponibles en " + $runDirectory)
 Write-Host "n8n: http://localhost:5678  |  RabbitMQ: http://localhost:15672  |  Adminer: http://localhost:8090  |  Mailpit: http://localhost:8025"
 Write-Host "Para detener los servicios: .\stop-servicios.ps1"
+
+Write-Host 'Prometheus: http://localhost:9090  |  Grafana: http://localhost:3000'
+Write-Host 'Para detener observabilidad: docker compose -f observabilidad/docker-compose.yml down'

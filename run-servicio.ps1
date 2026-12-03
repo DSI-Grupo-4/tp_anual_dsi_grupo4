@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-Levanta un solo servicio en primer plano, cargando su .env (compatible con main).
+Levanta un servicio Java en primer plano, o componentes de observabilidad en Docker.
 .EXAMPLE
 .\run-servicio.ps1 web
 .EXAMPLE
@@ -9,7 +9,7 @@ Levanta un solo servicio en primer plano, cargando su .env (compatible con main)
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true, Position=0)]
-    [ValidateSet('donaciones','incentivos','notificaciones','logistica','web')]
+    [ValidateSet('donaciones','incentivos','notificaciones','logistica','web','observabilidad','grafana','prometheus')]
     [string]$Service,
     [switch]$SkipInfrastructure,
     [switch]$NoKeycloak
@@ -17,6 +17,21 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = $PSScriptRoot
 $keycloakEnv = Join-Path $repoRoot 'keycloak\.env'
+
+# Los componentes de observabilidad no necesitan Maven ni Keycloak.
+if ($Service -in @('observabilidad', 'grafana', 'prometheus')) {
+    if ($SkipInfrastructure -or $NoKeycloak) {
+        throw 'Las opciones -SkipInfrastructure y -NoKeycloak solo aplican a los servicios Java.'
+    }
+    & (Join-Path $repoRoot 'observabilidad\preparar.ps1')
+    [string[]]$targets = if ($Service -eq 'prometheus') { @('prometheus') } else { @('prometheus', 'grafana') }
+    & docker compose -f (Join-Path $repoRoot 'observabilidad\docker-compose.yml') up -d --wait --wait-timeout 180 @targets
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo iniciar observabilidad.' }
+    Write-Host 'Prometheus: http://localhost:9090'
+    if ($Service -ne 'prometheus') { Write-Host 'Grafana: http://localhost:3000 (usuario admin; clave en observabilidad/.runtime/grafana-password)' }
+    return
+}
+
 $module = "servicio-$Service"
 $ports = @{donaciones=8080; incentivos=8081; notificaciones=8082; logistica=8083; web=8085}
 

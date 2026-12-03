@@ -13,6 +13,7 @@ import ar.edu.utn.frba.dds.web.error.AccesoDenegadoException;
 import ar.edu.utn.frba.dds.web.error.BackendException;
 import ar.edu.utn.frba.dds.web.error.BackendNoDisponibleException;
 import ar.edu.utn.frba.dds.web.error.BackendRechazoException;
+import ar.edu.utn.frba.dds.web.error.DemasiadasSolicitudesException;
 import ar.edu.utn.frba.dds.web.error.RecursoNoEncontradoException;
 import ar.edu.utn.frba.dds.web.error.ServicioBackend;
 import ar.edu.utn.frba.dds.web.error.SesionVencidaException;
@@ -101,6 +102,19 @@ class ManejoErroresApiTest {
         servidor.reset();
         servidor.expect(requestTo("http://logistica/api/entregas")).andRespond(withStatus(HttpStatus.FORBIDDEN));
         assertThatThrownBy(cliente::entregas).isInstanceOf(AccesoDenegadoException.class);
+    }
+
+    @Test
+    void un429EsDemasiadasSolicitudesConElRetryAfterDelBackend() {
+        servidor.expect(requestTo("http://logistica/api/entregas"))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", "20")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"error\":\"Demasiadas solicitudes. Reintentá en 20 segundos.\",\"reintentarEnSegundos\":20}"));
+
+        assertThatThrownBy(cliente::entregas)
+                .isInstanceOf(DemasiadasSolicitudesException.class)
+                .hasMessage("Demasiadas solicitudes. Reintentá en 20 segundos.")
+                .satisfies(e -> assertThat(((DemasiadasSolicitudesException) e).getReintentarEnSegundos()).isEqualTo(20));
     }
 
     @Test

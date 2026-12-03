@@ -68,10 +68,6 @@ class FotoServiceTest {
 
         FotoSubidaDTO subida = servicio.guardar(archivo("image/png", PNG), "cuenta-1");
 
-        // El captor tiene que ser de Document, no de Object: GridFsOperations declara
-        // store(.., Object) y store(.., Document), y el servicio llama a la segunda por
-        // ser mas especifica. Un captor de Object liga el verify a la sobrecarga que
-        // nunca se invoca, y la verificacion falla aunque el metadato se haya guardado.
         ArgumentCaptor<Document> metadatos = ArgumentCaptor.forClass(Document.class);
         verify(gridFs).store(any(InputStream.class), anyString(), eq("image/png"), metadatos.capture());
         assertThat(metadatos.getValue().getString("subidaPor")).isEqualTo("cuenta-1");

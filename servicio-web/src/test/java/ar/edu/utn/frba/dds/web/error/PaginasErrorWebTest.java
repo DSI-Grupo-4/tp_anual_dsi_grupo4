@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Map;
@@ -52,6 +53,17 @@ class PaginasErrorWebTest {
     }
 
     @Test
+    void un429DelBackendMuestraCuantoEsperarYReenviaRetryAfter() throws Exception {
+        mvc.perform(get("/prueba/demasiadas"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "20"))
+                .andExpect(content().string(allOf(
+                        containsString("Demasiadas solicitudes seguidas"),
+                        containsString("Reintentá en 20 segundos"),
+                        containsString("Reintentar"))));
+    }
+
+    @Test
     void unErrorInesperadoDelBackendMuestraLaPagina500SinDetallesTecnicos() throws Exception {
         mvc.perform(get("/prueba/error"))
                 .andExpect(status().isInternalServerError())
@@ -76,6 +88,12 @@ class PaginasErrorWebTest {
         @GetMapping("/prueba/rechazo")
         String rechazo() {
             throw new BackendRechazoException(ServicioBackend.DONACIONES, 409, "La donación ya fue asignada", Map.of());
+        }
+
+        @GetMapping("/prueba/demasiadas")
+        String demasiadas() {
+            throw new DemasiadasSolicitudesException(ServicioBackend.DONACIONES,
+                    "Demasiadas solicitudes. Reintentá en 20 segundos.", 20);
         }
 
         @GetMapping("/prueba/error")

@@ -348,6 +348,7 @@ up() {
     build || echo "==> Sigo con lo que sí compiló."
   fi
 
+  bash "$ROOT_DIR/run-servicio.sh" observabilidad || return 1
   start_infra || return 1
   if [[ "$with_auth" == "1" ]]; then
     start_keycloak || return 1
@@ -363,6 +364,8 @@ up() {
   status
   echo ""
   echo "Cliente web: http://localhost:${PORTS[servicio-web]}"
+  echo "Prometheus: http://localhost:9090  |  Alertmanager: http://localhost:9093"
+  echo "Grafana: http://localhost:3000 (admin; clave en observabilidad/.runtime/grafana-password)"
 }
 
 down() {
@@ -379,7 +382,8 @@ down() {
   for name in $(implemented_services); do
     stop_java_service "$name"
   done
-  stop_infra
+  stop_infra || return 1
+  docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" down
 }
 
 status() {
@@ -403,6 +407,8 @@ status() {
     echo "    java supervision/Supervisor.java estado"
   fi
   echo ""
+  echo "Observabilidad:"
+  docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" ps
   echo "Infraestructura:"
   local running
   running="$(compose_base --profile auth ps --status running --format '{{.Service}}' 2>/dev/null)"
@@ -422,6 +428,9 @@ logs() {
     exit 1
   fi
   case "$name" in
+    grafana|prometheus|alertmanager|blackbox)
+      docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" logs -f "$name"
+      ;;
     n8n|mysql|rabbitmq|mongo|adminer|mailpit|keycloak)
       compose_base --profile auth logs -f "$name"
       ;;
@@ -433,6 +442,9 @@ logs() {
 # quedan definidas las funciones, para poder reutilizar prepare_service_env,
 # find_jar o PORTS desde otro script sin levantar nada.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # Las rutas relativas de los compose se resuelven desde la raíz del repo, así
+  # que el script funciona igual invocado desde cualquier directorio.
+  cd -- "$ROOT_DIR"
   cmd="${1:-up}"
   [[ $# -gt 0 ]] && shift
   case "$cmd" in

@@ -8,6 +8,7 @@ package ar.edu.utn.frba.dds.web.error;
  *   <li>{@link BackendRechazoException}: 400/409/413/422 → el controller lo muestra en el formulario o como toast.</li>
  *   <li>{@link SesionVencidaException}: 401 o token que no se pudo renovar → vuelve al login.</li>
  *   <li>{@link AccesoDenegadoException}: 403 → página 403.</li>
+ *   <li>{@link DemasiadasSolicitudesException}: 429 (rate limiting) → página 429 con el tiempo de espera.</li>
  *   <li>Cualquier otro → página 500.</li>
  * </ul>
  */
