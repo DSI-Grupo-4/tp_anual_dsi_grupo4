@@ -133,6 +133,10 @@ public class SeguridadConfig {
                         .requestMatchers("/donante", "/donante/", "/donante/**").hasRole("DONANTE")
                         .requestMatchers("/beneficiaria", "/beneficiaria/", "/beneficiaria/**").hasRole("BENEFICIARIA")
                         .requestMatchers("/cuenta", "/cuenta/**").authenticated()
+                        // Las metricas exponen rutas, latencias y errores internos. Este
+                        // filtro termina en permitAll, asi que hay que restringirlas aca;
+                        // las sondas de salud siguen abiertas porque no revelan detalle.
+                        .requestMatchers("/actuator/prometheus").hasRole("ADMIN")
                         .anyRequest().permitAll())
                 .oauth2Login(login -> login
                         .loginPage("/oauth2/authorization/keycloak")

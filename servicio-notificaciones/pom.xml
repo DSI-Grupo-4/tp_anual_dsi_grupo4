@@ -29,10 +29,15 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!-- Sondas de salud (/actuator/health) -->
+        <!-- Sondas de salud (/actuator/health) y metricas (/actuator/prometheus) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
 
         <!-- Validacion de DTOs de entrada (@NotBlank, @NotNull, etc.) -->
