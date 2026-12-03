@@ -9,10 +9,18 @@ services:
       - "5672:5672"
       - "15672:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # check_running y no ping: ping comprueba que el nodo Erlang responda,
+      # pero sigue dando OK con la aplicacion del broker detenida
+      # (rabbitmqctl stop_app). Medido: check_running sale con 69 en ese caso.
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 10s
       timeout: 5s
       retries: 5
+    # Si el proceso del contenedor termina, Docker lo vuelve a levantar. Ojo:
+    # esto NO cubre que quede "unhealthy" sin morir -- ninguna politica de
+    # reinicio de Docker reacciona al healthcheck. De eso se ocupa el supervisor
+    # (ver supervision/README.md).
+    restart: unless-stopped
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
 
@@ -28,6 +36,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    # Si el proceso del contenedor termina, Docker lo vuelve a levantar. Ojo:
+    # esto NO cubre que quede "unhealthy" sin morir -- ninguna politica de
+    # reinicio de Docker reacciona al healthcheck. De eso se ocupa el supervisor
+    # (ver supervision/README.md).
+    restart: unless-stopped
     volumes:
       - mysql-data:/var/lib/mysql
       - ./servicio-incentivos/src/main/resources/db/incentivos.sql:/docker-entrypoint-initdb.d/02-incentivos.sql:ro
@@ -46,6 +59,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    # Si el proceso del contenedor termina, Docker lo vuelve a levantar. Ojo:
+    # esto NO cubre que quede "unhealthy" sin morir -- ninguna politica de
+    # reinicio de Docker reacciona al healthcheck. De eso se ocupa el supervisor
+    # (ver supervision/README.md).
+    restart: unless-stopped
     volumes:
       - mongo-data:/data/db
   # Consola de administración de la base (D-012 preveía MySQL Workbench,

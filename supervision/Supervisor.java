@@ -27,8 +27,10 @@ import java.util.regex.Pattern;
 /**
  * Supervisor de los servicios Java de DonaTrack.
  *
- * Arranca los servicios, los sondea y los reinicia cuando corresponde. Es un
- * solo archivo y se ejecuta sin compilar aparte:
+ * Arranca los servicios, los sondea y los reinicia cuando corresponde. Tambien
+ * vigila la salud de los contenedores de infraestructura, porque Docker define
+ * healthchecks pero no reinicia por "unhealthy". Es un solo archivo y se
+ * ejecuta sin compilar aparte:
  *
  *   java supervision/Supervisor.java            arranca y supervisa
  *   java supervision/Supervisor.java estado     informa y termina
@@ -59,6 +61,29 @@ public final class Supervisor {
             new Servicio("servicio-incentivos", 8081),
             new Servicio("servicio-notificaciones", 8082),
             new Servicio("servicio-web", 8085));
+
+    // ------------------------------------------------------------------
+    // Contenedores supervisados.
+    //
+    // Solo los que declaran healthcheck en docker-compose.integration.yml: sin
+    // sonda no hay nada que evaluar. Docker define healthchecks pero NO
+    // reinicia por "unhealthy" -- ni unless-stopped ni always reaccionan a eso,
+    // solo a que el proceso del contenedor termine. Ese es el hueco que se
+    // cubre aca.
+    //
+    // Un contenedor es la dependencia, no el dependiente: cuando queda
+    // unhealthy, reiniciarlo SI es la accion correcta. Es la diferencia con un
+    // servicio cuyo readiness cae, donde reiniciar no arregla nada.
+    // ------------------------------------------------------------------
+
+    static final List<String> CONTENEDORES = lista("DONATRACK_SUP_CONTENEDORES_LISTA",
+            "donatrack-mysql",
+            "donatrack-mongo",
+            "donatrack-rabbitmq",
+            "donatrack-keycloak");
+
+    /** Se puede apagar del todo; y se apaga solo si no hay docker en el PATH. */
+    static final boolean SUPERVISAR_CONTENEDORES = entero("DONATRACK_SUP_CONTENEDORES", 1) != 0;
 
     // ------------------------------------------------------------------
     // Politica. Cada valor se puede pisar por variable de entorno para poder
@@ -148,12 +173,31 @@ public final class Supervisor {
         long reiniciarNoAntesDe;
         /** Cuando se le pidio terminar, 0 si no se le pidio. */
         long pedidoDetenerEn;
-        /** Ultimo evento registrado: se escribe solo cuando cambia. */
-        String evento = "";
+    }
+
+    /**
+     * Estado vivo de un contenedor supervisado. Mas chico que el de un
+     * servicio: el contenedor no lo arranca este supervisor, solo se lo
+     * reinicia, asi que no hay handle ni apagado en curso que seguir.
+     */
+    static final class EstadoContenedor {
+        int fallosSalud;
+        final Deque<Long> reinicios = new ArrayDeque<>();
+        boolean agotado;
+        long reiniciarNoAntesDe;
     }
 
     static final Map<String, Estado> ESTADOS = new LinkedHashMap<>();
+    static final Map<String, EstadoContenedor> ESTADOS_CONTENEDOR = new LinkedHashMap<>();
+
+    /**
+     * Ultimo evento registrado por nombre. La bitacora escribe una linea solo
+     * cuando el evento cambia; una por pasada daria miles de lineas iguales.
+     */
+    static final Map<String, String> ULTIMO_EVENTO = new LinkedHashMap<>();
+
     static volatile boolean corriendo = true;
+    static boolean dockerDisponible;
 
     // ==================================================================
     public static void main(String[] args) throws Exception {
@@ -194,6 +238,8 @@ public final class Supervisor {
         System.out.println("  seguridad:   " + (conAuth ? "habilitada (keycloak/.env presente)" : "deshabilitada"));
         System.out.printf("  politica:    gracia %ds, %d fallos seguidos, espera %ds, tope %d arranques/%ds%n",
                 GRACIA_SEG, UMBRAL_FALLOS, ESPERA_REINICIO_SEG, TOPE_ARRANQUES, VENTANA_TOPE_SEG);
+        System.out.println("  alcance:     " + SERVICIOS.size() + " procesos Java"
+                + (SUPERVISAR_CONTENEDORES ? " y " + CONTENEDORES.size() + " contenedores" : ""));
         System.out.println("  bitacora:    " + BITACORA);
         System.out.println();
 
@@ -203,6 +249,17 @@ public final class Supervisor {
         for (Servicio s : SERVICIOS) {
             ESTADOS.put(s.nombre(), new Estado());
             adoptarOArrancar(s, conAuth);
+        }
+
+        dockerDisponible = SUPERVISAR_CONTENEDORES && hayDocker();
+        if (SUPERVISAR_CONTENEDORES && !dockerDisponible) {
+            System.out.println();
+            System.out.println("  Sin docker en el PATH: no se supervisan los contenedores.");
+            System.out.println("  Los servicios Java se supervisan igual.");
+        } else if (dockerDisponible) {
+            for (String c : CONTENEDORES) {
+                ESTADOS_CONTENEDOR.put(c, new EstadoContenedor());
+            }
         }
 
         System.out.println();
@@ -221,6 +278,174 @@ public final class Supervisor {
                             "error en la pasada de supervision: " + e);
                 }
             }
+            if (dockerDisponible) {
+                for (String c : CONTENEDORES) {
+                    try {
+                        pasadaContenedor(c);
+                    } catch (RuntimeException e) {
+                        registrar(c, "error-" + e.getClass().getSimpleName(),
+                                "error en la pasada de supervision: " + e);
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================================================================
+    // Una pasada de supervision sobre un contenedor
+    // ==================================================================
+
+    /** Lo que dice docker del contenedor, reducido a lo que hay que decidir. */
+    enum Salud { AUSENTE, PARADO, ARRANCANDO, SANO, ENFERMO, SIN_SONDA }
+
+    static void pasadaContenedor(String nombre) {
+        EstadoContenedor e = ESTADOS_CONTENEDOR.get(nombre);
+        if (e == null || e.agotado) {
+            return;
+        }
+
+        Salud salud = saludContenedor(nombre);
+
+        switch (salud) {
+            case AUSENTE -> {
+                // No existe. Levantarlo es tarea de los lanzadores, que saben
+                // de compose, de perfiles y de orden de arranque; crear un
+                // contenedor desde aca seria duplicar esa decision.
+                registrar(nombre, "ausente", "el contenedor no existe. Lo levanta ./run-servicios.sh up");
+                e.fallosSalud = 0;
+            }
+            case PARADO -> {
+                // Parado a proposito (docker stop) o caido con su politica de
+                // reinicio agotada. NO se arranca: si alguien lo paro para
+                // probar algo, volver a levantarlo seria pelearle. Que la
+                // dependencia falte ya lo avisa readiness del servicio.
+                registrar(nombre, "parado", "el contenedor esta parado. No se arranca desde aca");
+                e.fallosSalud = 0;
+            }
+            case ARRANCANDO, SIN_SONDA -> e.fallosSalud = 0;
+            case SANO -> {
+                registrar(nombre, "sano", "el contenedor responde a su healthcheck");
+                e.fallosSalud = 0;
+            }
+            case ENFERMO -> enfermo(nombre, e);
+        }
+    }
+
+    /**
+     * Un contenedor unhealthy se reinicia con la misma politica que un servicio
+     * colgado: varios fallos seguidos, separacion entre reinicios y tope por
+     * ventana. Docker no hace nada ante unhealthy, asi que sin esto el
+     * contenedor se queda enfermo hasta que alguien lo mire.
+     */
+    static void enfermo(String nombre, EstadoContenedor e) {
+        if (e.reiniciarNoAntesDe != 0 && ahora() < e.reiniciarNoAntesDe) {
+            return;
+        }
+
+        e.fallosSalud++;
+        if (e.fallosSalud < UMBRAL_FALLOS) {
+            registrar(nombre, "enfermo-" + e.fallosSalud,
+                    "healthcheck en unhealthy (" + e.fallosSalud + "/" + UMBRAL_FALLOS
+                            + "). En observacion, todavia no se reinicia");
+            return;
+        }
+
+        long ahora = ahora();
+        while (!e.reinicios.isEmpty() && ahora - e.reinicios.peekFirst() > VENTANA_TOPE_SEG) {
+            e.reinicios.pollFirst();
+        }
+        if (e.reinicios.size() >= TOPE_ARRANQUES) {
+            e.agotado = true;
+            registrar(nombre, "agotado",
+                    "agoto el tope de " + TOPE_ARRANQUES + " reinicios en " + VENTANA_TOPE_SEG
+                            + "s y NO se reinicia automaticamente. Hace falta revisarlo a mano");
+            return;
+        }
+
+        registrar(nombre, "reiniciando",
+                "unhealthy en " + UMBRAL_FALLOS + " pasadas seguidas. Reiniciando el contenedor");
+        if (docker("restart", nombre) == 0) {
+            e.reinicios.addLast(ahora);
+            e.fallosSalud = 0;
+            // Separacion entre reinicios, y margen para que el healthcheck
+            // vuelva a evaluarse: recien reiniciado va a estar en "starting".
+            e.reiniciarNoAntesDe = ahora + ESPERA_REINICIO_SEG + GRACIA_SEG;
+            registrar(nombre, "reiniciado",
+                    "reiniciado (" + e.reinicios.size() + "/" + TOPE_ARRANQUES + " de la ventana)");
+        } else {
+            registrar(nombre, "fallo-reinicio", "no se pudo reiniciar el contenedor");
+        }
+    }
+
+    static Salud saludContenedor(String nombre) {
+        String plantilla = "{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}";
+        String salida = dockerSalida("inspect", "--format", plantilla, nombre);
+        if (salida == null || salida.isBlank()) {
+            return Salud.AUSENTE;
+        }
+        String[] partes = salida.trim().split("\\|", 2);
+        String estado = partes[0];
+        String sonda = partes.length > 1 ? partes[1] : "-";
+        if (!"running".equals(estado)) {
+            return Salud.PARADO;
+        }
+        return switch (sonda) {
+            case "healthy" -> Salud.SANO;
+            case "unhealthy" -> Salud.ENFERMO;
+            case "starting" -> Salud.ARRANCANDO;
+            default -> Salud.SIN_SONDA;
+        };
+    }
+
+    static boolean hayDocker() {
+        return dockerSalida("version", "--format", "{{.Server.Version}}") != null;
+    }
+
+    /** Corre docker y devuelve su salida, o null si fallo. */
+    static String dockerSalida(String... args) {
+        List<String> comando = new ArrayList<>();
+        comando.add("docker");
+        comando.addAll(List.of(args));
+        try {
+            Process p = new ProcessBuilder(comando)
+                    .redirectErrorStream(false)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            String salida = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (!p.waitFor(TIMEOUT_SONDA_SEG * 2, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return null;
+            }
+            return p.exitValue() == 0 ? salida : null;
+        } catch (IOException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
+    static int docker(String... args) {
+        List<String> comando = new ArrayList<>();
+        comando.add("docker");
+        comando.addAll(List.of(args));
+        try {
+            Process p = new ProcessBuilder(comando)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            // Un restart de MySQL puede tardar: se le da el mismo margen que a
+            // un apagado ordenado.
+            if (!p.waitFor(TIMEOUT_APAGADO_SEG * 2, java.util.concurrent.TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return -1;
+            }
+            return p.exitValue();
+        } catch (IOException e) {
+            return -1;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return -1;
         }
     }
 
@@ -621,6 +846,25 @@ public final class Supervisor {
             System.out.printf("  %-24s puerto %d  %-16s liveness=%-12s readiness=%s%n",
                     s.nombre(), s.puerto(), estado, liveness, readiness);
         }
+        if (!SUPERVISAR_CONTENEDORES) {
+            return;
+        }
+        if (!hayDocker()) {
+            System.out.println();
+            System.out.println("  Sin docker en el PATH: los contenedores no se supervisan.");
+            return;
+        }
+        System.out.println();
+        for (String c : CONTENEDORES) {
+            System.out.printf("  %-24s %s%n", c, switch (saludContenedor(c)) {
+                case AUSENTE -> "no existe";
+                case PARADO -> "parado";
+                case ARRANCANDO -> "arrancando (healthcheck en starting)";
+                case SANO -> "sano";
+                case ENFERMO -> "UNHEALTHY -- se reinicia tras " + UMBRAL_FALLOS + " pasadas";
+                case SIN_SONDA -> "corriendo, sin healthcheck";
+            });
+        }
     }
 
     /**
@@ -628,15 +872,12 @@ public final class Supervisor {
      * por pasada daria miles de lineas iguales por dia y haria ilegible lo que
      * de verdad paso.
      */
-    static void registrar(String servicio, String evento, String detalle) {
-        Estado e = ESTADOS.get(servicio);
-        if (e != null) {
-            if (evento.equals(e.evento)) {
-                return;
-            }
-            e.evento = evento;
+    static void registrar(String quien, String evento, String detalle) {
+        if (evento.equals(ULTIMO_EVENTO.get(quien))) {
+            return;
         }
-        String linea = LocalDateTime.now().format(RELOJ) + " [" + servicio + "] " + detalle;
+        ULTIMO_EVENTO.put(quien, evento);
+        String linea = LocalDateTime.now().format(RELOJ) + " [" + quien + "] " + detalle;
         System.out.println(linea);
         try {
             Files.writeString(BITACORA, linea + System.lineSeparator(),
@@ -652,6 +893,27 @@ public final class Supervisor {
 
     static long transcurrido(long desde) {
         return ahora() - desde;
+    }
+
+    /**
+     * Lista separada por comas tomada del entorno, con la de por defecto como
+     * respaldo. Hace falta porque los nombres no son los mismos en todas las
+     * instalaciones: en el servidor la base de Logistica es un servicio
+     * administrado y no un contenedor, por ejemplo.
+     */
+    static List<String> lista(String variable, String... porDefecto) {
+        String v = System.getenv(variable);
+        if (v == null || v.isBlank()) {
+            return List.of(porDefecto);
+        }
+        List<String> valores = new ArrayList<>();
+        for (String parte : v.split(",")) {
+            String limpio = parte.trim();
+            if (!limpio.isEmpty()) {
+                valores.add(limpio);
+            }
+        }
+        return List.copyOf(valores);
     }
 
     static long entero(String variable, long porDefecto) {

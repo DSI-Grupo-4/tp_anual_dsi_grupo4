@@ -23,7 +23,8 @@ De ahí salen dos consecuencias que condicionan todo:
    procesos no son contenedores. Cualquier solución basada solo en Compose no cumple
    el requisito.
 2. Marcar un contenedor como `unhealthy` **no lo reinicia por sí solo**. El estado de
-   salud es una señal; hace falta algo que actúe sobre ella.
+   salud es una señal; hace falta algo que actúe sobre ella. Ese algo es el
+   supervisor, en «El hueco de los contenedores».
 
 Caso real observado en este repo: `donatrack-keycloak` quedó en *restart loop*
 reintentando indefinidamente porque su MySQL estaba apagado. Reiniciar el servicio
@@ -65,6 +66,7 @@ El supervisor cubre los cuatro síntomas:
 | Proceso vivo pero `liveness` no responde (colgado) | sondeo HTTP | Reinicia tras 3 fallos seguidos |
 | `readiness` no responde con `liveness` en pie (dependencia caída) | sondeo HTTP | **Avisa, no reinicia** |
 | Tope de arranques alcanzado | contador por ventana | Deja de reintentar y avisa |
+| Un contenedor de infraestructura queda `unhealthy` | `State.Health` de `docker inspect` | Reinicia el contenedor, con la misma separación y tope |
 
 La separación entre `liveness` y `readiness` es lo que corta el ciclo de reinicios:
 **solo `liveness` autoriza reiniciar**. Una base o un broker caídos mueven `readiness`,
@@ -119,6 +121,44 @@ limpia el contador.
 > de los otros cuatro servicios durante los 30s completos. La espera se evalúa
 > entre pasadas.
 
+## El hueco de los contenedores
+
+La infraestructura (MySQL, Mongo, RabbitMQ, Keycloak) sí corre en Docker, y ahí
+hay **dos huecos distintos**, no uno:
+
+| Qué pasa | `restart:` de Docker | Quién actúa |
+|---|---|---|
+| El proceso del contenedor termina | `unless-stopped` lo vuelve a levantar | Docker |
+| El contenedor sigue vivo pero su `healthcheck` da `unhealthy` | **No reacciona**: el estado de salud es solo una señal | El supervisor |
+
+El supervisor lee `State.Health` de los contenedores que declaran `healthcheck`
+y, tras tres pasadas seguidas en `unhealthy`, los reinicia con `docker restart`.
+Para un contenedor reiniciar **sí** es la acción correcta: el contenedor es la
+dependencia, no el dependiente, así que no tiene el problema de `readiness` que
+tiene un servicio.
+
+Tres límites deliberados, para no duplicar responsabilidades:
+
+- **No crea contenedores.** Si falta uno, avisa y lo deja; levantarlo es tarea de
+  `run-servicios.sh up`, que conoce los perfiles y el orden de arranque.
+- **No arranca uno parado a propósito.** Un `docker stop` manual es una decisión
+  de quien lo hizo; que la dependencia falte ya lo reporta `readiness`.
+- **No los detiene al salir.** La parada deliberada del supervisor baja los cinco
+  procesos Java y deja la infraestructura como estaba.
+
+Los contenedores se configuran por entorno porque en el servidor Logística usa
+un MongoDB administrado y no un contenedor local:
+`DONATRACK_SUP_CONTENEDORES_LISTA` (nombres separados por coma) y
+`DONATRACK_SUP_CONTENEDORES=0` para apagar la vigilancia. Sin `docker` en el
+`PATH`, el supervisor lo informa y sigue con los procesos Java.
+
+**Un hallazgo que hubo que corregir en el healthcheck.** El de RabbitMQ era
+`rabbitmq-diagnostics -q ping`, que responde OK mientras el nodo Erlang esté
+vivo aunque la aplicación del broker esté detenida: medido con
+`rabbitmqctl stop_app`, el contenedor seguía `healthy` y el hueco era
+invisible. El healthcheck pasó a `check_running`, que en ese estado sale con
+código 69.
+
 ## Restricciones que el supervisor respeta
 
 Arrancar un servicio **no es `java -jar` y nada más**. La lógica de arranque del
@@ -172,6 +212,16 @@ medidos están en [`supervision/README.md`](supervision/README.md).
 7. **Filtrado de secretos.** Inspeccionar el entorno de los procesos que arrancó
    el supervisor. → Cero variables prohibidas, y cada servicio con el
    `KEYCLOAK_CLIENT_SECRET` que le corresponde y no con otro.
+8. **Contenedor `unhealthy`.** `rabbitmqctl stop_app` deja el contenedor vivo y
+   sin broker. Esperado: `readiness` de donaciones, incentivos y notificaciones
+   cae y **no hay reinicios de servicios**; a los ~50s el healthcheck da
+   `unhealthy` y el supervisor reinicia el contenedor. → `unhealthy en 3 pasadas
+   seguidas. Reiniciando el contenedor` → `reiniciado (1/3 de la ventana)`,
+   `StartedAt` nuevo, PIDs de los cinco servicios sin cambios.
+9. **Tope de contenedores.** Con `DONATRACK_SUP_TOPE=1`: `reiniciado (1/1)` y en
+   el siguiente `unhealthy`, `agoto el tope de 1 reinicios en 120s y NO se
+   reinicia automaticamente`. → El contenedor queda vivo, `unhealthy` y con el
+   mismo `StartedAt`.
 
 ### Un hallazgo que condiciona las alertas
 
@@ -218,9 +268,14 @@ reinicios.
 
 - **El supervisor no levanta la infraestructura.** Si un servicio arranca antes
   que su base, el cortacircuitos lo deja detenido y alertado en vez de reintentar
-  sin fin; hay que levantar la infraestructura y reiniciar el supervisor.
+  sin fin; hay que levantar la infraestructura y reiniciar el supervisor. Solo
+  reinicia un contenedor que ya está corriendo y quedó `unhealthy`.
 - **Un servicio que agotó el tope requiere intervención manual.** Es la
   contrapartida buscada del cortacircuitos.
+- **Un contenedor que agotó su tope también.** Queda vivo y `unhealthy`; hay que
+  reiniciar el supervisor para limpiar el contador y revisar el contenedor.
+- **Un contenedor sin `healthcheck` no se puede vigilar.** No hay señal que leer;
+  los que importan lo declaran en `docker-compose.integration.yml`.
 - **Corrido a mano, el supervisor muere con su terminal.** En el servidor eso lo
   resuelve la única unidad de systemd; en un equipo de desarrollo es lo esperable.
 - **El stack de observabilidad sigue necesitando Docker.** Prometheus,
@@ -237,11 +292,14 @@ Esta parte está completa y verificada en ejecución:
 | Supervisor portable y su política de reinicios | `supervision/Supervisor.java` |
 | Stack de recolección y avisos | `observabilidad/` |
 | Reglas de alerta y sus pruebas | `observabilidad/prometheus/` |
-| Tablero de incidentes y recuperaciones | `observabilidad/grafana/tableros/` |
-| Credencial del raspado de métricas | cliente `prometheus` del realm |
+| Tablero de incidentes y recuperaciones | `observabilidad/grafana/dashboards/` |
+| Credencial del raspado de métricas | token compartido de `observabilidad/preparar.sh` |
+| Vigilancia de contenedores `unhealthy` | `supervision/Supervisor.java` y los healthchecks de `docker-compose.integration.yml` |
 
-Queda el **diagrama de despliegue**, que es la otra mitad de esta parte y no
-depende de nada de lo anterior.
+Queda el **diagrama de despliegue** y el despliegue en el VPS Ubuntu: Compose
+para infraestructura y observabilidad, los cinco procesos Java bajo el
+supervisor con la única unidad de systemd, y Logística en Render con su MongoDB
+administrado. No depende de nada de lo anterior.
 
 Para coordinar con el resto del equipo:
 

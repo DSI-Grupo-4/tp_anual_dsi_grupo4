@@ -3,7 +3,9 @@
 Los cinco servicios corren como procesos del equipo, no en contenedores, así que
 ninguna política `restart:` de Docker los alcanza. La supervisión la hace
 **`Supervisor.java`**, un programa propio de un solo archivo que corre igual en
-Windows y en Linux.
+Windows y en Linux. Además vigila la salud de los contenedores de
+infraestructura, porque Docker define `healthcheck` pero **no reinicia por
+`unhealthy`**.
 
 La decisión, las alternativas descartadas y el detalle de cada parámetro están en
 [`PERSONA3-monitoreo-y-autorestart.md`](../PERSONA3-monitoreo-y-autorestart.md).
@@ -26,9 +28,10 @@ java supervision\Supervisor.java
 ```
 
 El supervisor **no levanta la infraestructura** (MySQL, Mongo, RabbitMQ,
-Keycloak, n8n, Mailpit): eso lo sigue haciendo el lanzador. El orden habitual es
-levantar la infraestructura una vez y después dejar el supervisor a cargo de los
-procesos Java:
+Keycloak, n8n, Mailpit): eso lo sigue haciendo el lanzador. Solo reinicia un
+contenedor que ya está corriendo y quedó `unhealthy` (ver más abajo). El orden
+habitual es levantar la infraestructura una vez y después dejar el supervisor a
+cargo de los procesos Java:
 
 ```bash
 ./run-servicios.sh up     # infraestructura + servicios
@@ -51,6 +54,7 @@ una parada deliberada deja todo abajo y limpio.
 | Proceso vivo pero `liveness` no responde | sondeo HTTP | Reinicia tras 3 pasadas seguidas |
 | `readiness` no responde con `liveness` en pie | sondeo HTTP | **Registra y alerta. No reinicia** |
 | Tope de arranques agotado | contador por ventana | Deja de reintentar, registra y alerta |
+| Un contenedor queda `unhealthy` sin morir | `docker inspect` de su `State.Health` | Reinicia el contenedor, con la misma separación y tope |
 
 La regla que corta el ciclo de reinicios es que **solo `liveness` autoriza
 reiniciar**. Una base o un broker caídos mueven `readiness`, nunca `liveness`,
@@ -66,6 +70,48 @@ Tres detalles que evitan falsos positivos:
 - **Un servicio que agotó el tope no se reinicia más.** Reintentarlo sería
   saltear el cortacircuitos. Vuelve a entrar en juego al reiniciar el supervisor,
   que es la intervención manual.
+
+## Los contenedores de infraestructura
+
+Docker tiene dos huecos distintos, y una política `restart:` cubre solo uno:
+
+| Qué pasa | ¿Lo cubre `restart:`? | Quién actúa |
+|---|---|---|
+| El proceso del contenedor termina | Sí: `unless-stopped` lo vuelve a levantar | Docker |
+| El contenedor sigue vivo pero su `healthcheck` da `unhealthy` | **No**: ninguna política de reinicio reacciona al healthcheck | El supervisor |
+
+El supervisor lee `State.Health` de los contenedores que declaran `healthcheck`
+y, cuando uno lleva tres pasadas seguidas en `unhealthy`, lo reinicia con
+`docker restart`. Para un contenedor la acción correcta **sí** es reiniciar: el
+contenedor es la dependencia, no el dependiente. Es la diferencia con un
+servicio cuyo `readiness` cae, donde reiniciar no arregla la base que falta.
+
+Tres límites deliberados:
+
+- **No crea contenedores.** Si uno no existe, avisa y lo deja: levantarlo es
+  tarea de `run-servicios.sh up`, que conoce los perfiles y el orden de arranque.
+- **No arranca uno parado a propósito.** Si alguien hizo `docker stop` para
+  probar algo, levantarlo sería pelearle. Que falte la dependencia ya lo avisa
+  el `readiness` de los servicios.
+- **No los detiene al salir.** `Ctrl+C` baja los cinco procesos Java y nada más;
+  la infraestructura sigue como estaba.
+
+Los contenedores se pueden cambiar por entorno, porque en el servidor la base de
+Logística puede ser un servicio administrado y no un contenedor:
+
+| Variable | Por defecto | Qué controla |
+|---|---|---|
+| `DONATRACK_SUP_CONTENEDORES` | `1` | `0` apaga la vigilancia de contenedores |
+| `DONATRACK_SUP_CONTENEDORES_LISTA` | `donatrack-mysql,donatrack-mongo,donatrack-rabbitmq,donatrack-keycloak` | Nombres separados por coma |
+
+Si no hay `docker` en el `PATH`, el supervisor lo dice y sigue con los cinco
+procesos Java; no falla por eso.
+
+> **El healthcheck de RabbitMQ mira la aplicación, no solo el nodo.**
+> `rabbitmq-diagnostics -q ping` responde OK con la aplicación del broker
+> detenida (`rabbitmqctl stop_app`), así que el contenedor nunca se marcaba
+> `unhealthy`. El healthcheck usa `check_running`, que sale con código 69 en ese
+> caso.
 
 ## La bitácora
 
@@ -125,7 +171,7 @@ Todos se ajustan por variable de entorno, sin tocar el código:
 
 ## Verificación
 
-Las cinco pruebas, con el resultado medido:
+Las siete pruebas, con el resultado medido:
 
 ```bash
 # 1. Proceso muerto -> reinicio tras la espera
@@ -139,6 +185,9 @@ docker stop donatrack-mysql
 
 # 4. Cortacircuitos -> 3 kills seguidos y deja de reintentar
 # 5. Parada deliberada -> Ctrl+C baja los cinco y libera los puertos
+# 6. Contenedor unhealthy -> se reinicia (sin tocar los servicios)
+docker exec donatrack-rabbitmq rabbitmqctl stop_app
+# 7. Cortacircuitos de contenedores -> con DONATRACK_SUP_TOPE=1 deja de reiniciar
 ```
 
 | Prueba | Resultado |
@@ -148,6 +197,8 @@ docker stop donatrack-mysql
 | 3. Dependencia caída | `liveness` 200, `readiness` caído, estado `degradado`, **ningún reinicio**, mismo PID |
 | 4. Cortacircuitos | `arranque 1/3` → `2/3` → `3/3` → `agoto el tope de 3 arranques en 300s y NO se reinicia automaticamente` |
 | 5. Parada deliberada | Los cinco detenidos, los cinco puertos libres, pidfiles borrados |
+| 6. Contenedor `unhealthy` | `stop_app` deja el contenedor vivo pero sin broker: el `readiness` de donaciones, incentivos y notificaciones cae y **ningún servicio se reinicia**. A los ~50s el healthcheck da `unhealthy`; tras 3 pasadas: `unhealthy en 3 pasadas seguidas. Reiniciando el contenedor` → `reiniciado (1/3 de la ventana)`. `StartedAt` nuevo y los PIDs de los cinco servicios sin cambios |
+| 7. Cortacircuitos de contenedores | Con el tope bajado a 1: `reiniciado (1/1)` y en el siguiente `unhealthy`, `agoto el tope de 1 reinicios en 120s y NO se reinicia automaticamente`. El contenedor queda vivo, `unhealthy` y con el mismo `StartedAt` |
 
 Las mismas pruebas se corren en Windows cambiando el comando de matar el proceso
 (`Stop-Process -Id` y `-Force`); el supervisor y su política son los mismos.
@@ -184,5 +235,12 @@ Para desarrollar y para correr las pruebas no hace falta instalar nada.
 - **Un servicio que agotó el tope requiere intervención manual**, por diseño: es
   preferible un servicio caído y alertado a uno reiniciándose en bucle contra
   una dependencia que no está.
+- **Un contenedor sin `healthcheck` no se puede vigilar**: no hay señal que leer.
+  Los que importan lo declaran en `docker-compose.integration.yml`.
+- **Un contenedor que agotó su tope queda vivo y `unhealthy`**. Reiniciar el
+  supervisor limpia el contador; si el problema es de fondo, hay que revisar el
+  contenedor, no reiniciarlo.
+- **La vigilancia de contenedores necesita Docker en el `PATH`**. Sin Docker los
+  cinco procesos Java se supervisan igual.
 - Si el supervisor se corre a mano, **muere con su terminal**. En el servidor eso
   lo resuelve la unidad de systemd; en un equipo de desarrollo es lo esperable.
