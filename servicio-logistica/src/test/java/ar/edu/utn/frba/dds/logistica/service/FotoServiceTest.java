@@ -64,13 +64,17 @@ class FotoServiceTest {
 
     @Test
     void siSeConoceQuienSubeLaFotoLoAnotaEnLosMetadatos() {
-        when(gridFs.store(any(InputStream.class), anyString(), anyString(), any())).thenReturn(ID);
+        when(gridFs.store(any(InputStream.class), anyString(), anyString(), any(Document.class))).thenReturn(ID);
 
         FotoSubidaDTO subida = servicio.guardar(archivo("image/png", PNG), "cuenta-1");
 
-        ArgumentCaptor<Object> metadatos = ArgumentCaptor.forClass(Object.class);
+        // El captor tiene que ser de Document, no de Object: GridFsOperations declara
+        // store(.., Object) y store(.., Document), y el servicio llama a la segunda por
+        // ser mas especifica. Un captor de Object liga el verify a la sobrecarga que
+        // nunca se invoca, y la verificacion falla aunque el metadato se haya guardado.
+        ArgumentCaptor<Document> metadatos = ArgumentCaptor.forClass(Document.class);
         verify(gridFs).store(any(InputStream.class), anyString(), eq("image/png"), metadatos.capture());
-        assertThat(((Document) metadatos.getValue()).getString("subidaPor")).isEqualTo("cuenta-1");
+        assertThat(metadatos.getValue().getString("subidaPor")).isEqualTo("cuenta-1");
         assertThat(subida.getUrl()).isEqualTo("http://logistica.ejemplo.org/api/fotos/6730a1f2c3d4e5f607182930");
     }
 
