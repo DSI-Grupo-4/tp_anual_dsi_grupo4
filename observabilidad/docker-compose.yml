@@ -24,10 +24,10 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/reglas:/etc/prometheus/reglas:ro
-      # Secret del cliente con el que Prometheus pide su token a Keycloak. El
-      # directorio se versiona vacio; el archivo lo escribe ./secreto-raspador.sh
-      # y queda fuera de Git.
-      - ./secretos:/etc/prometheus/secretos:ro
+      - ./prometheus/targets:/etc/prometheus/targets:ro
+      # Token con el que se autoriza el raspado. Lo genera ./preparar.sh y queda
+      # fuera de Git.
+      - ./.runtime/metrics-token:/run/secrets/metrics-token:ro
       - prometheus-data:/prometheus
     ports:
       - "9090:9090"

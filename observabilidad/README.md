@@ -267,69 +267,60 @@ Keycloak este arriba.
 
 ### La credencial del raspador
 
-Prometheus se autentica con el cliente `prometheus` del realm, que pide un token
-con `client_credentials` y lo renueva cuando vence. El cliente lo crea
-`keycloak/config/configurar-realm.sh` junto con los demas, asi que no hay que
-tocar la consola: queda declarado en el repo y se vuelve a aplicar en cada `up`.
-
-Puesta en marcha, una sola vez:
+El raspado va autorizado con un **token compartido**, no con una credencial de
+Keycloak. Lo genera `./preparar.sh`, que crea `observabilidad/.env` con un
+`OBS_METRICS_TOKEN` aleatorio si todavia no existe y lo copia a
+`.runtime/metrics-token`, que es el archivo que lee Prometheus. Los dos quedan
+fuera de Git.
 
 ```bash
-# 1. Elegir el secret (minimo 16 caracteres: letras, numeros y . _ ~ -)
-#    en keycloak/.env:
-#      KEYCLOAK_PROMETHEUS_CLIENT_SECRET=...
-# 2. Levantar los servicios, para que keycloak-config aplique el cliente:
-./run-servicios.sh up
-# 3. Copiar el secret al archivo que lee Prometheus:
-./observabilidad/secreto-raspador.sh
+./observabilidad/preparar.sh
 ```
 
-El secret no va en `prometheus.yml`, porque ese archivo se versiona: va en
-`observabilidad/secretos/client-secret`, que esta en `.gitignore`. Prometheus lo
-lee con `client_secret_file`, que es la unica via disponible porque **Prometheus
-no expande variables de entorno en su configuracion**.
+Los servicios leen el mismo token sin que nadie se lo pase por el entorno: su
+`application.properties` importa ese archivo con
+`spring.config.import=optional:file:../observabilidad/.env[.properties]`.
 
-Para verificar que la credencial sirve, sin pasar por Prometheus:
+El token no va en `prometheus.yml`, porque ese archivo se versiona: va en un
+archivo aparte que Prometheus lee con `credentials_file`, que es la unica via
+disponible porque **Prometheus no expande variables de entorno en su
+configuracion**.
+
+Para verificar que sirve, sin pasar por Prometheus:
 
 ```bash
-secreto="$(cat observabilidad/secretos/client-secret)"
-token="$(curl -s -X POST http://localhost:8180/realms/donatrack/protocol/openid-connect/token \
-  -d grant_type=client_credentials -d client_id=prometheus \
-  --data-urlencode "client_secret=$secreto" | jq -r .access_token)"
+token="$(cat observabilidad/.runtime/metrics-token)"
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $token" \
   http://localhost:8080/actuator/prometheus    # 200
 ```
 
-Tres cosas que conviene saber:
+**Por que un token compartido y no un cliente de Keycloak.** Se probaron las dos.
+Con un cliente de `client_credentials`, Prometheus pide un token antes de cada
+raspado, asi que el job queda atado a que Keycloak **y su base de datos** esten
+en pie. Medido: con MySQL abajo, Keycloak no emite tokens y el raspado muere para
+los cinco servicios, incluidos Logistica (que usa Mongo) y web (que no usa base)
+— justo cuando mas falta hacen las metricas. El token compartido no depende de
+nada: se lee de un archivo.
 
-**El cliente tiene el rol ADMIN del realm**, que es el que ya exigen los
-endpoints de metricas. Es mas permiso del que necesita para leer metricas, asi
-que su secret se trata como el de cualquier otro cliente confidencial. La
-alternativa, si alguna vez molesta, es un rol propio aceptado solo en
-`/actuator/prometheus`.
+Queda dicho que es un secreto de menor calidad que un token de Keycloak: es
+estatico, lo comparten los cinco servicios y rotarlo es volver a correr
+`preparar.sh` y reiniciar. Para lo que protege —metricas de solo lectura— el
+intercambio conviene. La comparacion se hace en tiempo constante
+(`MessageDigest.isEqual`), asi que no se filtra por el tiempo de respuesta.
 
-**Este job necesita Keycloak arriba, incluso con la seguridad apagada en los
-servicios**, porque el token se pide antes de cada raspado. Es solo este job: las
-sondas de salud no llevan token, de modo que la deteccion de caidas, los
-reinicios y los tableros de incidentes siguen funcionando con Keycloak apagado.
-Lo que se pierde en ese caso son los paneles de metricas de la aplicacion.
+### Quien atiende /actuator
 
-**El archivo del secret queda legible por todos en el equipo** (`644`). El
-contenedor de Prometheus corre como `nobody`, con un usuario distinto al del
-equipo, y con permisos `600` el raspado falla con `permission denied`. La barrera
-real del archivo es `.gitignore`; en un equipo compartido con otras personas
-conviene en cambio dejarlo con dueño `root` y correr el contenedor con `user:`.
+Una cadena propia por servicio, `SeguridadMetricas`, en `@Order(0)` y con
+`securityMatcher("/actuator/**")`, por delante de la seguridad de la aplicacion.
+Deja `/actuator/health/**` abierto —son las sondas, y no revelan detalle
+interno—, exige el token en `/actuator/prometheus` y **niega todo lo demas** bajo
+`/actuator`.
 
-### servicio-web es distinto
-
-Los otros cuatro modulos ya validaban tokens, asi que les alcanzo con dejar las
-sondas abiertas. `servicio-web` se autentica **por sesion** (`oauth2Login`): no
-tenia resource server, y un token en la cabecera no lo autenticaba, con lo que el
-raspado terminaba redirigido al formulario de login (302) en vez de 401.
-
-Por eso tiene una cadena de filtros aparte, `filtroMetricas` en
-`SeguridadConfig`, que corre antes que la del navegador y solo cubre
-`/actuator/prometheus`. No habilita tokens Bearer en ninguna otra ruta.
+Importa que sea una cadena aparte y no un permiso dentro de la existente:
+`servicio-web` se autentica por sesion (`oauth2Login`), asi que sin esto un token
+en la cabecera no lo autenticaba y el raspado terminaba redirigido al formulario
+de login (302), no en 401. Con la cadena propia los cinco modulos se comportan
+igual, sin importar como autentican a las personas.
 
 ## Que falta
 

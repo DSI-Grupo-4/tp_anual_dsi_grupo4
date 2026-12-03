@@ -13,9 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
@@ -35,9 +33,6 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepo
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.SavedRequestAwareAuthenticationSuccessHandler;
 import org.springframework.web.servlet.FlashMap;
@@ -128,47 +123,7 @@ public class SeguridadConfig {
         return manager;
     }
 
-    /**
-     * Cadena aparte para el raspado de métricas, antes que la del navegador.
-     *
-     * El resto del módulo se autentica por sesión, y el raspador no puede abrir
-     * un formulario de login: llega con un token de cliente en la cabecera. Sin
-     * esta cadena, el pedido terminaba redirigido a Keycloak (302) en vez de
-     * autenticarse, así que las métricas de este servicio no se podían recolectar.
-     *
-     * Se limita a /actuator/prometheus: no habilita tokens Bearer en ninguna
-     * otra ruta. Las sondas de salud quedan fuera porque son públicas.
-     */
     @Bean
-    @Order(1)
-    SecurityFilterChain filtroMetricas(HttpSecurity http,
-                                       @Value("${donatrack.web.auth.propagar-token:false}") boolean seguridadHabilitada,
-                                       @Value("${donatrack.web.auth.keycloak-url}") String keycloakUrl)
-            throws Exception {
-        http.securityMatcher("/actuator/prometheus")
-                .csrf(csrf -> csrf.disable())
-                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
-        if (!seguridadHabilitada) {
-            // Mismo criterio que los demás módulos: con la seguridad apagada el
-            // raspado no necesita credencial y los tableros funcionan igual.
-            http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
-            return http.build();
-        }
-        String base = sinBarraFinal(keycloakUrl) + "/realms/donatrack";
-        NimbusJwtDecoder decodificador = NimbusJwtDecoder
-                .withJwkSetUri(base + "/protocol/openid-connect/certs").build();
-        decodificador.setJwtValidator(JwtValidators.createDefaultWithIssuer(base));
-        JwtAuthenticationConverter convertidor = new JwtAuthenticationConverter();
-        convertidor.setJwtGrantedAuthoritiesConverter(jwt -> RolesKeycloak.desdeClaims(jwt.getClaims()));
-        http.authorizeHttpRequests(auth -> auth.anyRequest().hasRole("ADMIN"))
-                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt
-                        .decoder(decodificador)
-                        .jwtAuthenticationConverter(convertidor)));
-        return http.build();
-    }
-
-    @Bean
-    @Order(2)
     SecurityFilterChain filtroWeb(HttpSecurity http, ClientRegistrationRepository registros) throws Exception {
         OidcClientInitiatedLogoutSuccessHandler cierre = new OidcClientInitiatedLogoutSuccessHandler(registros);
         cierre.setPostLogoutRedirectUri("{baseUrl}");
@@ -178,9 +133,8 @@ public class SeguridadConfig {
                         .requestMatchers("/donante", "/donante/", "/donante/**").hasRole("DONANTE")
                         .requestMatchers("/beneficiaria", "/beneficiaria/", "/beneficiaria/**").hasRole("BENEFICIARIA")
                         .requestMatchers("/cuenta", "/cuenta/**").authenticated()
-                        // /actuator/prometheus no se declara aca: lo atiende filtroMetricas,
-                        // que corre antes y valida el token del raspador. Las sondas de salud
-                        // siguen abiertas porque no revelan detalle interno.
+                        // /actuator/** no se declara aca: lo atiende SeguridadMetricas,
+                        // que corre antes con su propia cadena.
                         .anyRequest().permitAll())
                 .oauth2Login(login -> login
                         .loginPage("/oauth2/authorization/keycloak")

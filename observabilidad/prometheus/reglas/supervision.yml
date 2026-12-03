@@ -125,7 +125,7 @@ groups:
       # Queda en "info" y con una espera larga a proposito: si el servicio esta
       # caido de verdad, ServicioCaido ya aviso diez minutos antes.
       - alert: ServicioSinMetricas
-        expr: up{job="donatrack-servicios"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1
+        expr: up{job="donatrack"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1
         for: 10m
         labels:
           severity: info
@@ -134,6 +134,6 @@ groups:
           resumen: "No se pueden recolectar las metricas de {{ $labels.servicio }}"
           descripcion: >-
             El servicio responde a las sondas de salud, asi que esta vivo: lo que
-            falla es el raspado de /actuator/prometheus. Revisar que Keycloak este
-            arriba y que el secret del cliente 'prometheus' siga siendo el que
-            tiene observabilidad/secretos/client-secret.
+            falla es el raspado de /actuator/prometheus. Revisar que el token de
+            observabilidad/.runtime/metrics-token sea el mismo OBS_METRICS_TOKEN
+            que recibieron los servicios; lo genera observabilidad/preparar.sh.

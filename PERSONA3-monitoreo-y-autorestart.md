@@ -186,18 +186,22 @@ Dos consecuencias:
   de salud**, no en `up` del job de métricas: con seguridad activada `up=0` no
   distingue "proceso caído" de "raspado sin autorizar".
 - Para que los paneles de métricas tengan datos hay que autorizar el raspado.
-  **Resuelto** con el cliente `prometheus` del realm, que pide un token con
-  `client_credentials`: lo crea `keycloak/config/configurar-realm.sh` junto con
-  los demás clientes, de modo que queda declarado en el repo y no configurado a
-  mano en la consola. El secret vive fuera de Git y lo copia
-  `observabilidad/secreto-raspador.sh`. Medido: los cinco endpoints pasan de
-  401 a 200, y los cinco targets de métricas quedan `up`.
+  **Resuelto con un token compartido**, en la cadena `SeguridadMetricas` que
+  cada servicio tiene en `@Order(0)` sobre `/actuator/**`. El token lo genera
+  `observabilidad/preparar.sh` y vive fuera de Git.
 
-Un detalle que apareció al resolverlo: `servicio-web` se autentica por sesión y
-**no tenía resource server**, así que un token en la cabecera no lo autenticaba y
-el raspado terminaba redirigido al formulario de login (302), no en 401. Se le
-agregó una cadena de filtros aparte, limitada a `/actuator/prometheus`, que corre
-antes que la del navegador. No habilita tokens en ninguna otra ruta.
+Antes de llegar a eso probé una credencial de Keycloak (cliente con
+`client_credentials`) y **la descarté por un defecto de diseño que apareció al
+probarla**: Prometheus pide el token antes de cada raspado, así que el job queda
+atado a que Keycloak y su base estén en pie. Con MySQL abajo, Keycloak no emite
+tokens y el raspado muere para los cinco servicios —incluidos Logística, que usa
+Mongo, y web, que no usa base— exactamente cuando más falta hacen las métricas.
+El token compartido no depende de nada.
+
+Un detalle que apareció igual: `servicio-web` se autentica por sesión, así que un
+token en la cabecera no lo autenticaba y el raspado terminaba redirigido al
+formulario de login (302), no en 401. Por eso la cadena de `/actuator` tiene que
+ser propia y no un permiso dentro de la existente.
 
 El cliente lleva el rol ADMIN del realm, que es el que ya exigen esos endpoints.
 Es más permiso del que necesita para leer métricas; la alternativa, si alguna vez

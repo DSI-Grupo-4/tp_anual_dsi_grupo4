@@ -11,54 +11,33 @@ alerting:
         - targets: ["alertmanager:9093"]
 
 scrape_configs:
+  # Metricas de la aplicacion.
+  #
   # Los servicios Java corren como procesos del equipo, no en contenedores, asi
   # que se los alcanza por host.docker.internal (declarado como host-gateway en
   # el compose) y nunca por localhost, que dentro del contenedor es el propio
-  # contenedor.
+  # contenedor. Los destinos no se listan aca sino en targets/: agregar un
+  # servicio o cambiar un entorno no obliga a tocar este archivo.
   #
-  # La etiqueta se llama "servicio" a proposito, y no "application": las propias
-  # metricas ya traen application y environment puestos por la aplicacion, y
-  # repetir esos nombres aca haria que Prometheus renombrara los originales a
-  # exported_application. Hace falta una etiqueta de destino porque "up" la
-  # sintetiza Prometheus y no hereda las etiquetas de la aplicacion: sin esto no
-  # se podria saber cual de los cinco servicios se cayo.
-  - job_name: donatrack-servicios
+  # El raspado va autorizado con un token compartido, no con uno de Keycloak. Es
+  # deliberado: pedirle un token a Keycloak antes de cada raspado ataria las
+  # metricas a que Keycloak y su base esten en pie, justo cuando se cae algo y
+  # mas falta hacen. Este token no depende de nada.
+  - job_name: donatrack
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: ["host.docker.internal:8080"]
-        labels:
-          servicio: servicio-donaciones
-      - targets: ["host.docker.internal:8081"]
-        labels:
-          servicio: servicio-incentivos
-      - targets: ["host.docker.internal:8082"]
-        labels:
-          servicio: servicio-notificaciones
-      - targets: ["host.docker.internal:8083"]
-        labels:
-          servicio: servicio-logistica
-      - targets: ["host.docker.internal:8085"]
-        labels:
-          servicio: servicio-web
-
-    # Con la seguridad activada /actuator/prometheus exige rol de administrador.
-    # Prometheus pide un token con client_credentials y lo renueva solo cuando
-    # vence. El cliente "prometheus" lo crea keycloak/config/configurar-realm.sh.
-    #
-    # El secret va en un archivo y no aca, porque este archivo si se versiona.
-    # Lo escribe ./secreto-raspador.sh desde keycloak/.env, y sin ese archivo
-    # Prometheus no arranca.
-    #
-    # Ojo: el token se pide antes de cada raspado, asi que este job necesita
-    # Keycloak arriba incluso con la seguridad apagada en los servicios. Es solo
-    # este job: las sondas de salud no llevan token, de modo que la deteccion de
-    # caidas, los reinicios y los tableros de incidentes siguen funcionando con
-    # Keycloak apagado. Lo que se pierde en ese caso son los paneles de metricas
-    # de la aplicacion.
-    oauth2:
-      client_id: prometheus
-      client_secret_file: /etc/prometheus/secretos/client-secret
-      token_url: http://host.docker.internal:8180/realms/donatrack/protocol/openid-connect/token
+    honor_labels: true
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/metrics-token
+    file_sd_configs:
+      - files: [/etc/prometheus/targets/*.yml]
+    relabel_configs:
+      # Copia application a servicio. Las reglas de alerta y los tableros de
+      # incidentes cruzan "up" con las sondas de salud por la etiqueta
+      # "servicio", que es la que ponen los sondeos; sin esta copia el cruce
+      # "and on(servicio)" no encontraria pareja y la alerta nunca evaluaria.
+      - source_labels: [application]
+        target_label: servicio
 
   # Sondas de salud, via blackbox-exporter.
   #

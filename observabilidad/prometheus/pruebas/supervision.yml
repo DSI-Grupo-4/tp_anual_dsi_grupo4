@@ -143,15 +143,15 @@ tests:
   - interval: 1m
     name: metricas sin recolectar no se confunde con caida
     input_series:
-      - series: 'up{job="donatrack-servicios", instance="host.docker.internal:8080", servicio="servicio-donaciones"}'
+      - series: 'up{job="donatrack", instance="host.docker.internal:8080", servicio="servicio-donaciones"}'
         values: "0+0x14"
       - series: 'probe_success{job="donatrack-liveness", servicio="servicio-donaciones", sonda="liveness"}'
         values: "1+0x14"
     promql_expr_test:
-      - expr: 'up{job="donatrack-servicios"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
+      - expr: 'up{job="donatrack"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
         eval_time: 11m
         exp_samples:
-          - labels: 'up{instance="host.docker.internal:8080", job="donatrack-servicios", servicio="servicio-donaciones"}'
+          - labels: 'up{instance="host.docker.internal:8080", job="donatrack", servicio="servicio-donaciones"}'
             value: 0
     alert_rule_test:
       # Nadie tiene que ir a reiniciar nada por esto.
@@ -165,12 +165,12 @@ tests:
   - interval: 1m
     name: un servicio caido no alerta ademas por falta de metricas
     input_series:
-      - series: 'up{job="donatrack-servicios", instance="host.docker.internal:8083", servicio="servicio-logistica"}'
+      - series: 'up{job="donatrack", instance="host.docker.internal:8083", servicio="servicio-logistica"}'
         values: "0+0x14"
       - series: 'probe_success{job="donatrack-liveness", servicio="servicio-logistica", sonda="liveness"}'
         values: "0+0x14"
     promql_expr_test:
-      - expr: 'up{job="donatrack-servicios"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
+      - expr: 'up{job="donatrack"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
         eval_time: 11m
         exp_samples: []
     alert_rule_test:
