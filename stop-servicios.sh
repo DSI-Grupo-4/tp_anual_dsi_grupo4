@@ -28,30 +28,31 @@ targets=("$@")
 
 failed=0
 
-# Un servicio gobernado por una unidad de usuario de systemd (ver
-# supervision/README.md) no se detiene matando el PID: la unidad lo volvería a
-# levantar. La parada hay que pedírsela a systemd.
-bajo_systemd() {
-  command -v systemctl >/dev/null 2>&1 || return 1
-  local unidad="donatrack@$1.service"
-  [[ "$(systemctl --user is-enabled "$unidad" 2>/dev/null)" == "enabled" ]] && return 0
-  [[ "$(systemctl --user is-active "$unidad" 2>/dev/null)" =~ ^(active|activating|failed)$ ]]
+# Un servicio gobernado por el supervisor (ver supervision/README.md) no se
+# detiene matando el PID: el supervisor lo volvería a levantar en el acto. Hay
+# que parar al supervisor, que al salir baja los cinco servicios.
+PID_SUPERVISOR="$PID_DIR/supervisor.pid"
+
+supervisor_activo() {
+  [[ -f "$PID_SUPERVISOR" ]] || return 1
+  local pid
+  pid="$(tr -dc '0-9' < "$PID_SUPERVISOR")"
+  [[ -n "$pid" ]] || return 1
+  kill -0 "$pid" 2>/dev/null
 }
+
+if supervisor_activo; then
+  pid_sup="$(tr -dc '0-9' < "$PID_SUPERVISOR")"
+  echo "!! Los servicios los gobierna el supervisor (PID $pid_sup)." >&2
+  echo "   Matar los PID acá no serviría: el supervisor los vuelve a levantar." >&2
+  echo "   Pará el supervisor y los cinco servicios bajan con él:" >&2
+  echo "     Ctrl+C donde corre, o  kill $pid_sup" >&2
+  echo "   Si lo arranca systemd:  systemctl --user stop donatrack-supervisor.service" >&2
+  exit 1
+fi
 
 for name in "${targets[@]}"; do
   pid_file="$PID_DIR/$name.pid"
-
-  if bajo_systemd "$name"; then
-    echo "==> Deteniendo $name vía systemd (donatrack@$name.service)..."
-    if ! systemctl --user stop "donatrack@$name.service"; then
-      echo "    No se pudo detener donatrack@$name.service." >&2
-      failed=1
-      continue
-    fi
-    rm -f "$pid_file"
-    echo "    $name detenido."
-    continue
-  fi
 
   if [[ ! -f "$pid_file" ]]; then
     echo "$name no tiene un proceso registrado."

@@ -14,7 +14,7 @@ groups:
     interval: 15s
     rules:
       # El proceso dejo de responder. Es la unica condicion que autoriza
-      # reiniciar, y la que el vigia atiende por su cuenta.
+      # reiniciar, y la que el supervisor atiende por su cuenta.
       - alert: ServicioCaido
         expr: probe_success{sonda="liveness"} == 0
         for: 1m
@@ -24,15 +24,15 @@ groups:
         annotations:
           resumen: "{{ $labels.servicio }} no responde a la sonda de liveness"
           descripcion: >-
-            El proceso no responde desde hace mas de un minuto. El vigia lo
-            reinicia tras 90 segundos de caida sostenida, asi que esta alerta
+            El proceso no responde desde hace mas de un minuto. El supervisor lo
+            reinicia tras 3 sondeos seguidos sin respuesta, asi que esta alerta
             deberia resolverse sola; la notificacion de recuperacion confirma
             que el autorestart funciono. Si no se resuelve, mira
             ServicioSinRecuperar.
 
-      # Pasaron varios minutos y el autorestart no lo levanto: o la unidad
-      # agoto el tope de reintentos y quedo en failed, o falla al arrancar.
-      # Este es el caso que requiere intervencion manual.
+      # Pasaron varios minutos y el autorestart no lo levanto: o el servicio
+      # agoto el tope de arranques, o falla al arrancar. Este es el caso que
+      # requiere intervencion manual.
       - alert: ServicioSinRecuperar
         expr: probe_success{sonda="liveness"} == 0
         for: 6m
@@ -43,11 +43,11 @@ groups:
           resumen: "{{ $labels.servicio }} sigue caido y el autorestart no lo recupero"
           descripcion: >-
             Seis minutos cubren varios ciclos de reinicio. Lo mas probable es
-            que la unidad haya agotado el tope de 3 arranques en 5 minutos y
-            haya quedado en failed, que es el cortacircuitos funcionando: deja
-            de reintentar a proposito. Revisar con
-            'systemctl --user status donatrack@{{ $labels.servicio }}.service' y
-            'journalctl --user -u donatrack@{{ $labels.servicio }}.service'.
+            que el servicio haya agotado el tope de 3 arranques en 5 minutos,
+            que es el cortacircuitos funcionando: deja de reintentar a
+            proposito. Revisar con 'java supervision/Supervisor.java estado',
+            la bitacora en 'logs/supervisor.log' y el log del servicio en
+            'logs/{{ $labels.servicio }}.log'.
 
       # El proceso responde pero le falta una dependencia. Reiniciarlo no
       # levantaria la base de datos, asi que esta alerta NO autoriza reiniciar:

@@ -90,11 +90,12 @@ tests:
               resumen: "servicio-logistica sigue caido y el autorestart no lo recupero"
               descripcion: >-
                 Seis minutos cubren varios ciclos de reinicio. Lo mas probable
-                es que la unidad haya agotado el tope de 3 arranques en 5
-                minutos y haya quedado en failed, que es el cortacircuitos
-                funcionando: deja de reintentar a proposito. Revisar con
-                'systemctl --user status donatrack@servicio-logistica.service' y
-                'journalctl --user -u donatrack@servicio-logistica.service'.
+                es que el servicio haya agotado el tope de 3 arranques en 5
+                minutos, que es el cortacircuitos funcionando: deja de
+                reintentar a proposito. Revisar con
+                'java supervision/Supervisor.java estado', la bitacora en
+                'logs/supervisor.log' y el log del servicio en
+                'logs/servicio-logistica.log'.
 
   # Ciclo de reinicios: el servicio entra y sale de servicio sin parar. Es el
   # anti-patron que el diseño debe evitar, y tiene que avisarse como tal.

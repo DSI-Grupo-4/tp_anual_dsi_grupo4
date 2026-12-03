@@ -79,29 +79,43 @@ find_jar() {
 }
 
 # ---------------------------------------------------------------------------
-# Convivencia con el supervisor de procesos
+# Convivencia con el supervisor
 #
-# Un servicio puede estar gobernado por una unidad de usuario de systemd (ver
-# supervision/README.md). En ese caso este script no debe lanzarlo ni matarlo
-# por su cuenta: dos supervisores sobre el mismo proceso se pisan, los pidfiles
-# quedan inconsistentes y un SIGTERM externo dispara el reinicio automático.
-# Cuando hay unidad, se delega en systemd; cuando no la hay (o el equipo no
-# tiene systemd), el comportamiento es el de siempre.
+# Los servicios pueden estar gobernados por el supervisor (ver
+# supervision/README.md). En ese caso este script no debe arrancarlos ni
+# detenerlos por su cuenta: dos dueños sobre el mismo proceso se pisan, los
+# pidfiles quedan inconsistentes y matar un proceso solo logra que el supervisor
+# lo vuelva a levantar. Cuando el supervisor está activo, acá se avisa y no se
+# toca nada; cuando no lo está, el comportamiento es el de siempre.
 # ---------------------------------------------------------------------------
 
-unidad_de() { printf 'donatrack@%s.service' "$1"; }
+PID_SUPERVISOR="$PID_DIR/supervisor.pid"
 
-bajo_systemd() {
-  command -v systemctl >/dev/null 2>&1 || return 1
-  local unidad
-  unidad="$(unidad_de "$1")"
-  [[ "$(systemctl --user is-enabled "$unidad" 2>/dev/null)" == "enabled" ]] && return 0
-  [[ "$(systemctl --user is-active "$unidad" 2>/dev/null)" =~ ^(active|activating|failed)$ ]]
+supervisor_activo() {
+  [[ -f "$PID_SUPERVISOR" ]] || return 1
+  local pid
+  pid="$(tr -dc '0-9' < "$PID_SUPERVISOR")"
+  [[ -n "$pid" ]] || return 1
+  kill -0 "$pid" 2>/dev/null
+}
+
+aviso_supervisor() {
+  local pid
+  pid="$(tr -dc '0-9' < "$PID_SUPERVISOR" 2>/dev/null)"
+  echo "!! Los servicios los gobierna el supervisor (PID ${pid:-?})." >&2
+  echo "   Este script no los va a tocar: dos dueños sobre el mismo proceso se pisan." >&2
+  echo "   Estado:   java supervision/Supervisor.java estado" >&2
+  echo "   Parar:    detener el supervisor (Ctrl+C donde corre)" >&2
 }
 
 # Carga el entorno del servicio y filtra los secretos que no debe recibir el
-# proceso Java. Vive en una función aparte porque la usan dos arranques
-# distintos: este script y el envoltorio que ejecuta systemd.
+# proceso Java. Vive en una función aparte porque la usan los dos comandos de
+# este script que arrancan servicios.
+#
+# El supervisor arma el entorno con las mismas reglas, pero en Java, para correr
+# igual en Windows y en Linux. Las dos listas de secretos filtrados tienen que
+# coincidir: si acá se agrega una variable que no debe salir, también va en
+# PROHIBIDAS de supervision/Supervisor.java.
 prepare_service_env() {
   local name="$1" with_auth="$2"
 
@@ -122,6 +136,7 @@ prepare_service_env() {
     unset KEYCLOAK_ADMIN_USERNAME KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD_PREVIOUS
     unset KEYCLOAK_DB_PASSWORD KEYCLOAK_DB_ROOT_PASSWORD
     unset KEYCLOAK_WEB_CLIENT_SECRET KEYCLOAK_DONACIONES_CLIENT_SECRET KEYCLOAK_INCENTIVOS_CLIENT_SECRET
+    unset KEYCLOAK_PROMETHEUS_CLIENT_SECRET
     unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
   else
     export SEGURIDAD_HABILITADA=false
@@ -269,17 +284,8 @@ start_java_service() {
   local name="$1" with_auth="$2" port="${PORTS[$1]}"
   local pid_file="$PID_DIR/$name.pid"
 
-  if bajo_systemd "$name"; then
-    local unidad
-    unidad="$(unidad_de "$name")"
-    echo "==> $name lo gobierna systemd; se delega el arranque en $unidad."
-    # Si quedó en 'failed' por haber agotado el tope de reintentos, este
-    # arranque explícito es la intervención manual que levanta el cortacircuitos.
-    systemctl --user reset-failed "$unidad" 2>/dev/null
-    if ! systemctl --user start "$unidad"; then
-      echo "!! systemd no pudo arrancar $unidad. Revisá: journalctl --user -u $unidad -n 50" >&2
-      return 1
-    fi
+  if supervisor_activo; then
+    echo "==> $name lo gobierna el supervisor; no se arranca desde acá."
     return 0
   fi
 
@@ -306,14 +312,10 @@ start_java_service() {
 stop_java_service() {
   local name="$1" pid_file="$PID_DIR/$1.pid"
 
-  if bajo_systemd "$name"; then
-    local unidad
-    unidad="$(unidad_de "$name")"
-    echo "==> Deteniendo $name vía systemd ($unidad)..."
-    # Matar el PID a mano sería contraproducente: la unidad lo volvería a
-    # levantar. La parada tiene que pedírsela a systemd.
-    systemctl --user stop "$unidad"
-    rm -f "$pid_file"
+  if supervisor_activo; then
+    # Matar el PID a mano sería contraproducente: el supervisor lo volvería a
+    # levantar. Hay que parar al supervisor.
+    echo "==> $name lo gobierna el supervisor; no se detiene desde acá."
     return 0
   fi
 
@@ -338,18 +340,6 @@ up() {
     echo "==> Modo sin Keycloak; se desactiva la seguridad de las APIs para este arranque."
   elif [[ -f "$KEYCLOAK_ENV" ]]; then
     with_auth=1
-  fi
-
-  # Las unidades de systemd deciden el modo por su cuenta, así que el flag hay
-  # que dejárselo escrito: si no, arrancar por acá y arrancar por systemd darían
-  # configuraciones de seguridad distintas.
-  local modo_env="$ROOT_DIR/supervision/modo.env"
-  if [[ -d "$ROOT_DIR/supervision" ]]; then
-    if [[ "$requested" == "--sin-keycloak" ]]; then
-      echo "DONATRACK_SIN_KEYCLOAK=1" > "$modo_env"
-    else
-      rm -f "$modo_env"
-    fi
   fi
 
   for name in $(implemented_services); do
@@ -377,6 +367,16 @@ up() {
 }
 
 down() {
+  # Se corta antes de tocar nada. Bajar solo la infraestructura dejaría a los
+  # cinco servicios supervisados corriendo contra bases que ya no están: el
+  # supervisor los vería degradados y, con razón, no los reiniciaría, así que el
+  # sistema quedaría roto sin que nada lo recupere.
+  if supervisor_activo; then
+    aviso_supervisor
+    echo "   La infraestructura tampoco se baja: los servicios siguen arriba y la necesitan." >&2
+    return 1
+  fi
+
   for name in $(implemented_services); do
     stop_java_service "$name"
   done
@@ -390,16 +390,19 @@ status() {
       echo "  [N/A]  $name (sin código todavía)"
       continue
     fi
-    local pid_file="$PID_DIR/$name.pid" supervisor=""
-    if bajo_systemd "$name"; then
-      supervisor="systemd: $(systemctl --user is-active "$(unidad_de "$name")" 2>/dev/null)"
-    fi
+    local pid_file="$PID_DIR/$name.pid" gobierno=""
+    supervisor_activo && gobierno="supervisado"
     if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
-      echo "  [UP]   $name (PID $(cat "$pid_file"), puerto ${PORTS[$name]}${supervisor:+, $supervisor})"
+      echo "  [UP]   $name (PID $(cat "$pid_file"), puerto ${PORTS[$name]}${gobierno:+, $gobierno})"
     else
-      echo "  [DOWN] $name${supervisor:+ ($supervisor)}"
+      echo "  [DOWN] $name${gobierno:+ ($gobierno)}"
     fi
   done
+  if supervisor_activo; then
+    echo ""
+    echo "  El detalle de sondas y reinicios lo da el supervisor:"
+    echo "    java supervision/Supervisor.java estado"
+  fi
   echo ""
   echo "Infraestructura:"
   local running
@@ -427,9 +430,9 @@ logs() {
   esac
 }
 
-# Si este archivo se carga con 'source' (lo hace el envoltorio que ejecuta
-# systemd, para reutilizar prepare_service_env, find_jar y PORTS) no se ejecuta
-# ningún comando: solo quedan definidas las funciones.
+# Si este archivo se carga con 'source' no se ejecuta ningún comando: solo
+# quedan definidas las funciones, para poder reutilizar prepare_service_env,
+# find_jar o PORTS desde otro script sin levantar nada.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   cmd="${1:-up}"
   [[ $# -gt 0 ]] && shift

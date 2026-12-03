@@ -26,6 +26,29 @@ $services = @(
 
 New-Item -ItemType Directory -Path $runDirectory -Force | Out-Null
 
+# ---------------------------------------------------------------------------
+# Convivencia con el supervisor
+#
+# Los servicios pueden estar gobernados por el supervisor (ver
+# supervision/README.md), que corre igual en Windows y en Linux. En ese caso
+# este script no debe arrancarlos: dos duenos sobre el mismo proceso se pisan,
+# los puertos quedan ocupados y matar un proceso solo logra que el supervisor lo
+# vuelva a levantar. El supervisor deja su propio PID en .pids\supervisor.pid.
+# ---------------------------------------------------------------------------
+$supervisorPidFile = Join-Path $repoRoot ".pids\supervisor.pid"
+if (Test-Path -LiteralPath $supervisorPidFile) {
+    $supervisorPid = 0
+    $stored = (Get-Content -LiteralPath $supervisorPidFile -Raw).Trim()
+    if ([int]::TryParse($stored, [ref]$supervisorPid) -and $supervisorPid -gt 0 -and
+        $null -ne (Get-Process -Id $supervisorPid -ErrorAction SilentlyContinue)) {
+        Write-Warning "Los servicios los gobierna el supervisor (PID $supervisorPid)."
+        Write-Host "Este script no los va a tocar: dos duenos sobre el mismo proceso se pisan."
+        Write-Host "  Estado:  java supervision\Supervisor.java estado"
+        Write-Host "  Parar:   Ctrl+C donde corre el supervisor, o  Stop-Process -Id $supervisorPid"
+        exit 1
+    }
+}
+
 function Read-EnvFile([string]$Path) {
     $values = @{}
     if (-not (Test-Path -LiteralPath $Path)) { return $values }
@@ -184,6 +207,7 @@ foreach ($service in $services) {
         "KEYCLOAK_ADMIN_USERNAME", "KEYCLOAK_ADMIN_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD_PREVIOUS",
         "KEYCLOAK_DB_PASSWORD", "KEYCLOAK_DB_ROOT_PASSWORD", "KEYCLOAK_WEB_CLIENT_SECRET",
         "KEYCLOAK_DONACIONES_CLIENT_SECRET", "KEYCLOAK_INCENTIVOS_CLIENT_SECRET",
+        "KEYCLOAK_PROMETHEUS_CLIENT_SECRET",
         "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"
     )) {
         [System.Environment]::SetEnvironmentVariable($key, $null, "Process")

@@ -30,114 +30,148 @@ reintentando indefinidamente porque su MySQL estaba apagado. Reiniciar el servic
 nunca iba a arreglar una dependencia caída. Ese es exactamente el anti-patrón que
 este diseño tiene que evitar.
 
+## La restricción que decide el diseño
+
+**El equipo trabaja en Windows y en Linux, y las pruebas se corren en la máquina de
+cada integrante.** El despliegue va a ser un servidor Ubuntu, pero hasta tenerlo no
+hay un único sistema operativo donde apoyarse.
+
+Eso descarta cualquier supervisor atado a un solo sistema: dejaría a parte del equipo
+sin poder reproducir las pruebas de recuperación, que son justamente la evidencia que
+hay que mostrar. Y mantener dos mecanismos equivalentes, uno por sistema, significa
+escribir dos veces la parte delicada —el margen de arranque, los fallos seguidos, la
+separación entre reinicios, el cortacircuitos, y la regla de que solo `liveness`
+autoriza reiniciar— con el riesgo de que se separen en silencio.
+
 ## Decisión
 
-**Unidades de usuario de systemd (`systemctl --user`), una por servicio, cuyo
-`ExecStart` es un script envoltorio que reutiliza la lógica de arranque que ya existe
-en `run-servicios.sh`.**
+**Un supervisor propio, portable, en `supervision/Supervisor.java`.** Es un solo
+archivo que se ejecuta sin compilar aparte, porque Java admite correr un archivo
+fuente directo:
 
-El reinicio se reparte entre dos mecanismos con responsabilidades distintas:
+```
+java supervision/Supervisor.java            arranca los servicios y los supervisa
+java supervision/Supervisor.java estado     informa y termina
+```
 
-| Síntoma | Quién lo detecta | Acción |
+Java 17 ya es requisito duro del proyecto, así que no agrega dependencias y corre
+igual en los dos sistemas. La política se escribe y se verifica **una sola vez**.
+
+El supervisor cubre los cuatro síntomas:
+
+| Síntoma | Cómo lo detecta | Acción |
 |---|---|---|
-| El proceso murió (exit ≠ 0) | systemd | Reinicia, con separación y tope de reintentos |
-| Proceso vivo pero `liveness` DOWN (colgado) | watcher | `systemctl --user restart <unidad>` |
-| `readiness` DOWN con `liveness` UP (dependencia caída) | watcher | **Alerta, no reinicia** |
-| Unidad en estado `failed` por tope alcanzado | Alertmanager | Alerta de intervención manual |
+| El proceso murió | el handle del proceso deja de estar vivo | Reinicia, con separación y tope |
+| Proceso vivo pero `liveness` no responde (colgado) | sondeo HTTP | Reinicia tras 3 fallos seguidos |
+| `readiness` no responde con `liveness` en pie (dependencia caída) | sondeo HTTP | **Avisa, no reinicia** |
+| Tope de arranques alcanzado | contador por ventana | Deja de reintentar y avisa |
 
 La separación entre `liveness` y `readiness` es lo que corta el ciclo de reinicios:
 **solo `liveness` autoriza reiniciar**. Una base o un broker caídos mueven `readiness`,
 nunca `liveness`, así que no generan reinicios.
 
-### Por qué systemd y no las alternativas
+### Por qué no las alternativas
 
 | Alternativa | Por qué se descarta |
 |---|---|
 | Políticas `restart:` de Docker | No alcanzan a los procesos Java, que no son contenedores |
-| Contenerizar los cinco servicios | Contradice la decisión vigente de mantener los servicios Java fuera de Docker; es un cambio grande y tardío, y habría que reimplementar el armado de variables de entorno y el filtrado de secretos |
-| `supervisord` | Funciona, pero agrega una dependencia y un segundo árbol de procesos. systemd ya está en la máquina (v255), la sesión de usuario está activa y `Linger=yes` ya está habilitado, así que las unidades sobreviven al cierre de sesión sin configuración extra |
-| Un bucle `while`/cron que reinicie | Sin supervisión real de procesos y compite con los pidfiles. Se conserva como **watcher** para detectar "vivo pero colgado", que es justo lo que systemd no ve, pero no como mecanismo de reinicio |
+| Unidades de usuario de systemd, una por servicio | Fue la primera elección y está implementada y verificada, pero **solo funciona en Linux**: los integrantes en Windows no podrían correr las pruebas de recuperación |
+| systemd en Linux más su equivalente en Windows | Obliga a escribir la política dos veces. Los detalles son sutiles —por ejemplo, que `Restart=always` y `SuccessExitStatus=143` solo funcionan juntos— y dos implementaciones divergen sin que nadie lo note |
+| Contenerizar los cinco servicios | Resolvería la portabilidad, pero obliga a recablear las URLs entre servicios y los destinos del monitoreo, toca el trabajo de todo el equipo en una etapa tardía y contradice la decisión vigente de mantener los servicios Java fuera de Docker |
+| `supervisord` | No corre en Windows |
+| `pm2` | Es portable, pero agrega Node como dependencia nueva para todo el equipo |
 
-Se eligen unidades **de usuario** y no de sistema para no requerir root ni instalar
-nada fuera del entorno del usuario.
+### Qué papel le queda a systemd
+
+En el servidor Linux, **una sola unidad** (`supervision/systemd/donatrack-supervisor.service`)
+que arranca el supervisor con la máquina y lo vuelve a levantar si el propio supervisor
+muere. No hay una unidad por servicio: la política vive en el supervisor, y systemd
+cumple únicamente el papel que ningún programa puede cumplir sobre sí mismo.
+
+Para desarrollar y para correr las pruebas no hace falta instalar nada.
 
 ## Parámetros
 
-`RestartSec`, `StartLimitIntervalSec` y `StartLimitBurst` son los tres valores que
-cubren el requisito de separación entre reinicios y tope de reintentos.
+La separación entre reinicios y el tope de reintentos, que es lo que pide la
+consigna, salen de `DONATRACK_SUP_ESPERA`, `DONATRACK_SUP_TOPE` y
+`DONATRACK_SUP_VENTANA`. Todos se ajustan por variable de entorno, sin tocar
+código:
 
-| Parámetro | Valor | Por qué |
-|---|---|---|
-| `Type` | `exec` | El servicio no implementa `sd_notify`; `exec` confirma el arranque del binario sin esperar una notificación que nunca llega |
-| `Restart` | `always` | Para un servicio que debe estar siempre arriba cualquier salida es anómala, incluida una salida 0 limpia, que `on-failure` deja caída. Ver la nota de abajo: va atado a `SuccessExitStatus` |
-| `SuccessExitStatus` | `143` | La JVM atiende SIGTERM con su shutdown hook y sale con 143. Sin esto, un `systemctl stop` deliberado deja la unidad en `failed` y una parada a propósito se ve como incidente |
-| `RestartSec` | `15s` | Separación entre reinicios; da margen a que una dependencia transitoria vuelva |
-| `StartLimitIntervalSec` | `300` | Ventana del tope de reintentos |
-| `StartLimitBurst` | `3` | Máximo 3 arranques en 5 min; al superarlo la unidad queda `failed` y **deja de reintentar**. Este es el cortacircuitos del ciclo de reinicios |
-| `TimeoutStartSec` | `90s` | Espera inicial: arranque de Spring Boot más conexión a su base |
-| `TimeoutStopSec` | `30s` | Apagado ordenado antes del `SIGKILL` |
-| `WorkingDirectory` | raíz del repo | El envoltorio resuelve rutas relativas al repo |
-| `StandardOutput` / `StandardError` | `append:logs/<servicio>.log` | Mantiene el destino de logs actual, para no romper la recolección de logs que arma Persona 2 |
+| Parámetro | Variable | Valor | Por qué |
+|---|---|---|---|
+| Paso de sondeo | `DONATRACK_SUP_PASO` | `10s` | Detecta una caída en diez segundos sin castigar a los servicios con sondeos continuos |
+| Margen de arranque | `DONATRACK_SUP_GRACIA` | `90s` | Un Spring Boot recién levantado todavía no escucha. Sin este margen, "arrancando" se confunde con "colgado" y el servicio se reinicia en loop justo cuando estaba por estar listo |
+| Fallos seguidos | `DONATRACK_SUP_UMBRAL` | `3` | Un solo sondeo fallido puede ser un GC largo o una pausa de la máquina. Tres seguidos ya son una caída sostenida |
+| Separación entre reinicios | `DONATRACK_SUP_ESPERA` | `15s` | Da margen a que una dependencia transitoria vuelva antes de volver a arrancar |
+| Tope de arranques | `DONATRACK_SUP_TOPE` | `3` | Máximo 3 arranques por ventana; al superarlo **deja de reintentar**. Este es el cortacircuitos del ciclo de reinicios |
+| Ventana del tope | `DONATRACK_SUP_VENTANA` | `300s` | 3 arranques en 5 minutos es una señal clara de que el problema no se arregla reiniciando |
+| Timeout de sondeo | `DONATRACK_SUP_TIMEOUT` | `5s` | Un `liveness` que tarda más de 5s es indistinguible de uno caído a los fines de la supervisión |
+| Apagado ordenado | `DONATRACK_SUP_APAGADO` | `30s` | Espera tras `SIGTERM` para que el shutdown hook de la JVM corra, antes de forzar el cierre |
 
-> `StartLimitIntervalSec` y `StartLimitBurst` van en la sección **`[Unit]`**, no en
-> `[Service]`. Ubicarlos en `[Service]` es un error silencioso: systemd los ignora y
-> el tope de reintentos no se aplica.
+Agotado el tope, el servicio no vuelve solo. Eso es deliberado: es preferible un
+servicio caído y alertado a uno reiniciándose en bucle contra una dependencia que
+no está. La intervención manual es reiniciar el supervisor, que es también lo que
+limpia el contador.
 
-> `Restart=always` y `SuccessExitStatus=143` son un par, no dos elecciones
-> independientes. Con `Restart=on-failure` y 143 declarado como salida correcta,
-> matar el proceso dejaría de provocar reinicio. Con `always` y sin declarar el 143,
-> toda parada deliberada queda registrada como fallo. Medido en este equipo: en una
-> salida 0 limpia `on-failure` deja el servicio caído y `always` lo reinicia; tras un
-> `kill`, el shutdown hook de la JVM convierte SIGTERM en exit 143, así que con la
-> combinación elegida el reinicio ocurre y el `stop` deliberado queda en `inactive`.
+> El apagado **no bloquea** el bucle de supervisión. Es una distinción que
+> apareció al probar con `SIGSTOP`: a un proceso detenido no se le entrega
+> SIGTERM, así que esperar su cierre de forma sincrónica congelaba la supervisión
+> de los otros cuatro servicios durante los 30s completos. La espera se evalúa
+> entre pasadas.
 
-Al quedar la unidad en `failed` el servicio no vuelve solo. Eso es deliberado: es
-preferible un servicio caído y alertado a un servicio reiniciándose en bucle contra
-una dependencia que no está.
+## Restricciones que el supervisor respeta
 
-## Restricciones que el envoltorio debe respetar
+Arrancar un servicio **no es `java -jar` y nada más**. La lógica de arranque del
+lanzador hace cosas que hay que reproducir exactamente:
 
-El `ExecStart` **no puede invocar `java -jar` directamente**. La lógica de arranque
-actual hace cosas que un `EnvironmentFile=` no puede reproducir:
-
-1. **Armado de variables y filtrado de secretos.** `start_java_service` carga el
-   `.env` del servicio y, con autenticación activa, también `keycloak/.env`; mapea el
-   `KEYCLOAK_CLIENT_SECRET` que corresponde a cada servicio y **borra explícitamente**
-   las credenciales de administrador, de MySQL de Keycloak y de Google, que solo
-   necesita Compose. Reimplementar esto en una unidad arriesga entregarle secretos al
-   proceso Java. El envoltorio debe reutilizar esa misma lógica.
-2. **El jar se descubre en tiempo de arranque**, con `find <servicio>/target -maxdepth 1
-   -name '*.jar'`. El nombre incluye la versión, así que no se puede fijar en la unidad.
-3. **El puerto se pasa siempre explícito** por `--server.port`. Donaciones y Logística
-   declaran ambos el 8080 por defecto; el puerto lo asigna el lanzador, no las
-   propiedades del servicio. Puertos vigentes: donaciones 8080, incentivos 8081,
-   notificaciones 8082, logística 8083, web 8085.
-4. **El pidfile actual es correcto, no hay que "arreglarlo".** `echo $!` guarda el PID
-   de la subshell, pero el `exec` reemplaza esa subshell por la JVM conservando el PID,
-   así que el pidfile apunta al proceso Java real.
-5. **Un solo dueño por proceso.** Mientras un servicio esté bajo systemd,
-   `run-servicios.sh up` no debe levantarlo también: dos supervisores sobre el mismo
-   proceso se pisan y los pidfiles quedan inconsistentes. Hay que definir la regla de
-   convivencia (que el lanzador delegue en `systemctl --user start`, o que omita los
-   servicios ya migrados).
+1. **Armado de variables y filtrado de secretos.** Se carga el `.env` del
+   servicio y, con autenticación activa, también `keycloak/.env`; se mapea el
+   `KEYCLOAK_CLIENT_SECRET` que corresponde a cada servicio y se **borran
+   explícitamente** las credenciales de administrador, de MySQL de Keycloak, de
+   Google y el secret del raspador de métricas, que solo necesita Compose. El
+   supervisor replica esa lista y, si alguna de esas variables sobrevive al
+   filtro, **no arranca el servicio**: es preferible un servicio caído a uno con
+   un secret que no le toca. Las dos listas tienen que mantenerse iguales.
+2. **El jar se descubre en tiempo de arranque.** El nombre incluye la versión,
+   así que no se puede fijar en ninguna configuración.
+3. **El puerto se pasa siempre explícito** por `--server.port`. Donaciones y
+   Logística declaran ambos el 8080 por defecto; el puerto lo asigna el
+   supervisor, no las propiedades del servicio. Puertos vigentes: donaciones
+   8080, incentivos 8081, notificaciones 8082, logística 8083, web 8085.
+4. **Procesos que ya están corriendo se adoptan, no se reinician.** El supervisor
+   lee el PID de `.pids/<servicio>.pid` y se queda vigilando ese proceso.
+   Arrancar el supervisor sobre un sistema ya levantado no debe causar un corte.
+5. **Un solo dueño por proceso.** Mientras el supervisor esté vivo, los cuatro
+   lanzadores (`run-servicios.sh`, `stop-servicios.sh` y sus equivalentes `.ps1`)
+   no arrancan ni detienen los servicios Java: avisan y no tocan nada. Dos dueños
+   sobre el mismo proceso se pisan, los pidfiles quedan inconsistentes y matar un
+   proceso solo logra que el supervisor lo vuelva a levantar.
 
 ## Verificación
 
-Cubre la prueba de aceptación de esta parte. Las cuatro se ejecutaron sobre
-Donaciones y Web; los comandos y los resultados medidos están en
-[`supervision/README.md`](supervision/README.md).
+Cubre la prueba de aceptación de esta parte. Los comandos y los resultados
+medidos están en [`supervision/README.md`](supervision/README.md).
 
-1. **Proceso muerto.** `kill` a un servicio; systemd lo reinicia tras `RestartSec`.
-   Queda registrado el incidente y la recuperación. → Reinicio a los 15s exactos,
-   PID nuevo, pidfile actualizado.
-2. **Dependencia caída.** Apagar el MySQL de Donaciones. Esperado: `liveness` sigue
-   UP, `readiness` pasa a DOWN, se dispara la alerta y **no hay ningún reinicio**.
-   → `liveness` 200, `readiness` sin respuesta, `NRestarts=0`, mismo PID.
-3. **Tope de reintentos.** Forzar fallos de arranque repetidos; verificar que tras 3
-   intentos en 5 minutos la unidad queda `failed` y deja de reintentar.
-   → `NRestarts=3`, unidad `failed`, *"Start request repeated too quickly"*.
-4. **Colgado sin morir.** Simular un proceso vivo con `liveness` DOWN; el watcher debe
-   reiniciarlo. → Con `SIGSTOP`: bitácora 1/3 → 2/3 → reinicio, PID nuevo.
+1. **Proceso muerto.** `kill -9` a un servicio; el supervisor lo reinicia tras la
+   espera. → `el proceso no esta vivo. Reinicia en 15s`, PID nuevo 20s después,
+   pidfile actualizado.
+2. **Dependencia caída.** Apagar el MySQL de Donaciones. Esperado: `liveness`
+   sigue respondiendo, `readiness` cae, se dispara la alerta y **no hay ningún
+   reinicio**. → `liveness` 200, `readiness` caído, estado `degradado`, mismo PID.
+3. **Tope de reintentos.** Tres kills seguidos; verificar que deja de reintentar.
+   → `arranque 1/3` → `2/3` → `3/3` → `agoto el tope de 3 arranques en 300s y NO
+   se reinicia automaticamente`.
+4. **Colgado sin morir.** `SIGSTOP`: proceso vivo con `liveness` sin responder.
+   → Bitácora `1/3` → `2/3` → `liveness no responde en 3 pasadas seguidas.
+   Reiniciando`; como a un proceso detenido no se le entrega SIGTERM, `no termino
+   en 30s: se fuerza el cierre`; PID nuevo con `liveness` 200.
+5. **Parada deliberada.** `Ctrl+C` al supervisor. → Los cinco servicios
+   detenidos, los cinco puertos libres, pidfiles borrados.
+6. **Adopción.** Arrancar el supervisor con los cinco servicios ya corriendo.
+   → `ya estaba corriendo, PID …` en los cinco, ningún reinicio.
+7. **Filtrado de secretos.** Inspeccionar el entorno de los procesos que arrancó
+   el supervisor. → Cero variables prohibidas, y cada servicio con el
+   `KEYCLOAK_CLIENT_SECRET` que le corresponde y no con otro.
 
 ### Un hallazgo que condiciona las alertas
 
@@ -178,13 +212,16 @@ reinicios.
 
 ## Limitaciones conocidas
 
-- **Solo Linux.** El repo mantiene equivalentes `.ps1` (`run-servicios.ps1`,
-  `stop-servicios.ps1`), así que hay integrantes en Windows. Las unidades de usuario de
-  systemd no aplican ahí: en Windows se sigue usando el script actual, sin autorestart.
-  El supervisor se define para la máquina Linux donde se hace la demostración, y se
-  documenta así en lugar de presentarlo como multiplataforma.
-- El estado `failed` requiere intervención manual. Es la contrapartida buscada del
-  cortacircuitos.
+- **El supervisor no levanta la infraestructura.** Si un servicio arranca antes
+  que su base, el cortacircuitos lo deja detenido y alertado en vez de reintentar
+  sin fin; hay que levantar la infraestructura y reiniciar el supervisor.
+- **Un servicio que agotó el tope requiere intervención manual.** Es la
+  contrapartida buscada del cortacircuitos.
+- **Corrido a mano, el supervisor muere con su terminal.** En el servidor eso lo
+  resuelve la única unidad de systemd; en un equipo de desarrollo es lo esperable.
+- **El stack de observabilidad sigue necesitando Docker.** Prometheus,
+  Alertmanager y Grafana corren en contenedores, así que esa parte sí depende de
+  que Docker esté disponible; los servicios Java y su recuperación, no.
 
 ## Qué sigue
 
@@ -193,7 +230,7 @@ Esta parte está completa y verificada en ejecución:
 | Pieza | Dónde vive |
 |---|---|
 | Sondas `liveness` y `readiness` | los cinco `application.properties` |
-| Unidades de systemd y vigía de salud | `supervision/` |
+| Supervisor portable y su política de reinicios | `supervision/Supervisor.java` |
 | Stack de recolección y avisos | `observabilidad/` |
 | Reglas de alerta y sus pruebas | `observabilidad/prometheus/` |
 | Tablero de incidentes y recuperaciones | `observabilidad/grafana/tableros/` |

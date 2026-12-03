@@ -101,11 +101,12 @@ no que el servicio se cayo: exige `liveness` arriba justamente para no mandar un
 segundo correo con otra causa cuando el servicio esta caido de verdad. Las dos
 razones habituales son un secret vencido y Keycloak abajo.
 
-`ServicioCaido` espera un minuto y el vigia reinicia a los 90 segundos, asi que
-en el caso normal la alerta se dispara, el sistema se recupera solo y llega la
-notificacion de resuelto. `ServicioSinRecuperar` es el caso en que eso no
-alcanzo: a los 6 minutos lo mas probable es que la unidad haya agotado el tope
-de reintentos y haya quedado en `failed`, que es el cortacircuitos funcionando.
+`ServicioCaido` espera un minuto y el supervisor reinicia tras 3 sondeos
+seguidos sin respuesta, asi que en el caso normal la alerta se dispara, el
+sistema se recupera solo y llega la notificacion de resuelto.
+`ServicioSinRecuperar` es el caso en que eso no alcanzo: a los 6 minutos lo mas
+probable es que el servicio haya agotado el tope de arranques, que es el
+cortacircuitos funcionando.
 
 `MonitoreoCiego` existe porque si el sondeador se cae las series
 `probe_success` no quedan en 0: **desaparecen**, y una regla sobre
@@ -335,8 +336,8 @@ Por eso tiene una cadena de filtros aparte, `filtroMetricas` en
 Nada de lo que depende de este directorio. Las reglas de alerta estan en
 `prometheus/reglas/` con sus pruebas en `prometheus/pruebas/`, el tablero en
 `grafana/tableros/`, la credencial del raspador resuelta con el cliente
-`prometheus` del realm, y el supervisor de procesos con el vigia que actua sobre
-las sondas en `supervision/`, que tiene su propio README.
+`prometheus` del realm, y el supervisor de procesos que actua sobre las sondas en
+`supervision/`, que tiene su propio README.
 
 Lo que queda abierto es de alcance mas amplio que el monitoreo:
 

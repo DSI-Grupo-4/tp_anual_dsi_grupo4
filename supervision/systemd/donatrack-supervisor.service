@@ -1,0 +1,48 @@
+[Unit]
+# Mantiene vivo al supervisor portable en un servidor Linux.
+#
+# Es la UNICA unidad del proyecto, y a proposito: la politica de reinicios
+# (margen de arranque, fallos seguidos, separacion entre reinicios,
+# cortacircuitos, liveness frente a readiness) vive en supervision/Supervisor.java
+# y corre igual en Windows y en Linux. Si esa politica estuviera repartida en una
+# unidad por servicio, el equipo que trabaja en Windows no podria reproducir las
+# pruebas de recuperacion, y habria dos implementaciones que se separan en
+# silencio.
+#
+# Aca systemd solo cumple el papel que ningun programa puede cumplir por si
+# mismo: arrancar al supervisor cuando arranca la maquina y volver a levantarlo
+# si el propio supervisor muere.
+#
+# Instalar y quitar con supervision/instalar.sh. El marcador __RAIZ__ lo
+# reemplaza ese script por la ruta del repo.
+Description=DonaTrack - supervisor de los servicios
+Documentation=file://__RAIZ__/supervision/README.md
+After=network-online.target docker.service
+Wants=network-online.target
+
+# Si el supervisor se cae tres veces en cinco minutos, el problema es del
+# supervisor y no de los servicios: deja de reintentar y queda en failed.
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=exec
+WorkingDirectory=__RAIZ__
+
+# Se invoca el archivo fuente directamente: Java lo compila en memoria, asi que
+# no hay un jar que construir ni que mantener al dia con el codigo.
+ExecStart=/usr/bin/env java __RAIZ__/supervision/Supervisor.java
+
+# El supervisor atiende SIGTERM y para sus hijos antes de salir, de modo que una
+# parada deliberada deja los cinco servicios abajo y limpios.
+KillSignal=SIGTERM
+TimeoutStopSec=120
+
+Restart=always
+RestartSec=10s
+
+StandardOutput=append:__RAIZ__/logs/supervisor-salida.log
+StandardError=append:__RAIZ__/logs/supervisor-salida.log
+
+[Install]
+WantedBy=default.target

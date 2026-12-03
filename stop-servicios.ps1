@@ -23,6 +23,23 @@ $modules = @{
 }
 $failed = $false
 
+# Un servicio gobernado por el supervisor (ver supervision/README.md) no se
+# detiene matando el PID: el supervisor lo vuelve a levantar en el acto. Hay que
+# parar al supervisor, que al salir baja los cinco servicios.
+$supervisorPidFile = Join-Path $repoRoot ".pids\supervisor.pid"
+if (Test-Path -LiteralPath $supervisorPidFile) {
+    $supervisorPid = 0
+    $stored = (Get-Content -LiteralPath $supervisorPidFile -Raw).Trim()
+    if ([int]::TryParse($stored, [ref]$supervisorPid) -and $supervisorPid -gt 0 -and
+        $null -ne (Get-Process -Id $supervisorPid -ErrorAction SilentlyContinue)) {
+        Write-Warning "Los servicios los gobierna el supervisor (PID $supervisorPid)."
+        Write-Host "Matar los PID aca no serviria: el supervisor los vuelve a levantar."
+        Write-Host "Para el supervisor y los cinco servicios bajan con el:"
+        Write-Host "  Ctrl+C donde corre, o  Stop-Process -Id $supervisorPid"
+        exit 1
+    }
+}
+
 foreach ($name in $Service) {
     $pidFile = Join-Path $runDirectory ($name + ".pid")
     if (-not (Test-Path -LiteralPath $pidFile)) {
