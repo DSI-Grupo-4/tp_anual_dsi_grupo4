@@ -136,7 +136,7 @@ La primera comprueba autorización, exportación Prometheus, etiquetas, salud y 
 
 - Persona 2: sumar Loki/Tempo y recolectores en este Compose, provisionar nuevos datasources con UID propio y nuevos dashboards. Reutilizar `application/environment`; incorporar correlación sin convertir IDs de trazas o usuarios en etiquetas de métricas.
 - Persona 3: sumar reglas de Prometheus, Alertmanager y el mecanismo de supervisión acordado. La métrica `up` y las bandejas ya están disponibles. Detectar caídas, readiness, alertar y reiniciar aplicaciones no queda implementado por esta carpeta.
-- Persona 4: instrumentar el rate limiter con contadores de rechazos y etiquetas acotadas; evitar duplicar contadores HTTP.
+- Persona 4: rate limiting implementado; ver [RATE-LIMITING.md](RATE-LIMITING.md) y el dashboard `donatrack-rate-limiting`.
 - Persona 5: incorporar métricas de GraphQL/gRPC según la interfaz elegida. Acordar nombres antes de agregar paneles.
 
 Agregar dashboards como otros JSON en `grafana/dashboards/`; no editar el dashboard solo desde la UI porque la fuente versionada es el archivo. Las configuraciones técnicas Java están en el paquete `observabilidad` de cada módulo; no se agregaron clases al dominio ni se modificaron los diagramas de clases.

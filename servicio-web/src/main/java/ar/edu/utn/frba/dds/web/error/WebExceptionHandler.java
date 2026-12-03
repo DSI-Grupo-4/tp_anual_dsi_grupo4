@@ -3,11 +3,13 @@ package ar.edu.utn.frba.dds.web.error;
 import ar.edu.utn.frba.dds.web.mensajes.Toast;
 import ar.edu.utn.frba.dds.web.mensajes.Toasts;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -81,6 +83,22 @@ public class WebExceptionHandler {
     public ModelAndView accesoDenegado(AccesoDenegadoException e) {
         log.info("403 de {}: {}", e.getServicio(), e.getMessage());
         return vista(HttpStatus.FORBIDDEN);
+    }
+
+    /**
+     * Una API limitó al usuario (429). Se muestra la página propia del 429 con el
+     * mensaje del backend ("Reintentá en N segundos") y se reenvía el Retry-After.
+     */
+    @ExceptionHandler(DemasiadasSolicitudesException.class)
+    public ModelAndView demasiadasSolicitudes(DemasiadasSolicitudesException e, HttpServletResponse response) {
+        log.info("429 de {}: reintentar en {}s", e.getServicio(), e.getReintentarEnSegundos());
+        if (e.getReintentarEnSegundos() > 0) {
+            response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(e.getReintentarEnSegundos()));
+        }
+        ModelAndView vista = vista(HttpStatus.TOO_MANY_REQUESTS);
+        vista.addObject("detalle", e.getMessage());
+        vista.addObject("servicio", e.getServicio().getNombreVisible());
+        return vista;
     }
 
     @ExceptionHandler(BackendRechazoException.class)

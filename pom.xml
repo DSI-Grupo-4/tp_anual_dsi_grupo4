@@ -30,4 +30,23 @@
         <module>servicio-web</module>
     </modules>
 
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Los tests reutilizan el contexto de Spring y piden todo desde la misma IP:
+                     con el rate limiting prendido, la suite entera compartiría un único cupo.
+                     El filtro se prueba aparte (LimiteSolicitudesFilterTest). -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <systemPropertyVariables>
+                            <donatrack.rate-limit.habilitado>false</donatrack.rate-limit.habilitado>
+                        </systemPropertyVariables>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+
 </project>
