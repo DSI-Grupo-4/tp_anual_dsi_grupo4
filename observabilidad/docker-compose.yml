@@ -27,6 +27,8 @@ services:
     # Necesario para alcanzar los procesos Java del equipo desde el contenedor.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    depends_on:
+      - blackbox
     restart: unless-stopped
 
   alertmanager:
@@ -41,6 +43,23 @@ services:
     ports:
       - "9093:9093"
     # Para llegar al SMTP de Mailpit, publicado en el equipo.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  # Sondea las rutas de salud de los servicios. /actuator/prometheus no publica
+  # el estado de salud, asi que sin esto Prometheus no podria alertar sobre la
+  # diferencia entre liveness y readiness.
+  blackbox:
+    image: prom/blackbox-exporter:v0.25.0
+    container_name: donatrack-blackbox
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    ports:
+      - "9115:9115"
+    # Las rutas de salud tambien estan en los procesos del equipo.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

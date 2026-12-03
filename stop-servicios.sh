@@ -28,8 +28,30 @@ targets=("$@")
 
 failed=0
 
+# Un servicio gobernado por una unidad de usuario de systemd (ver
+# supervision/README.md) no se detiene matando el PID: la unidad lo volvería a
+# levantar. La parada hay que pedírsela a systemd.
+bajo_systemd() {
+  command -v systemctl >/dev/null 2>&1 || return 1
+  local unidad="donatrack@$1.service"
+  [[ "$(systemctl --user is-enabled "$unidad" 2>/dev/null)" == "enabled" ]] && return 0
+  [[ "$(systemctl --user is-active "$unidad" 2>/dev/null)" =~ ^(active|activating|failed)$ ]]
+}
+
 for name in "${targets[@]}"; do
   pid_file="$PID_DIR/$name.pid"
+
+  if bajo_systemd "$name"; then
+    echo "==> Deteniendo $name vía systemd (donatrack@$name.service)..."
+    if ! systemctl --user stop "donatrack@$name.service"; then
+      echo "    No se pudo detener donatrack@$name.service." >&2
+      failed=1
+      continue
+    fi
+    rm -f "$pid_file"
+    echo "    $name detenido."
+    continue
+  fi
 
   if [[ ! -f "$pid_file" ]]; then
     echo "$name no tiene un proceso registrado."

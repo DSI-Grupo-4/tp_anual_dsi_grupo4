@@ -69,7 +69,8 @@ cubren el requisito de separación entre reinicios y tope de reintentos.
 | Parámetro | Valor | Por qué |
 |---|---|---|
 | `Type` | `exec` | El servicio no implementa `sd_notify`; `exec` confirma el arranque del binario sin esperar una notificación que nunca llega |
-| `Restart` | `on-failure` | Reinicia ante caída, pero respeta un `systemctl stop` deliberado |
+| `Restart` | `always` | Para un servicio que debe estar siempre arriba cualquier salida es anómala, incluida una salida 0 limpia, que `on-failure` deja caída. Ver la nota de abajo: va atado a `SuccessExitStatus` |
+| `SuccessExitStatus` | `143` | La JVM atiende SIGTERM con su shutdown hook y sale con 143. Sin esto, un `systemctl stop` deliberado deja la unidad en `failed` y una parada a propósito se ve como incidente |
 | `RestartSec` | `15s` | Separación entre reinicios; da margen a que una dependencia transitoria vuelva |
 | `StartLimitIntervalSec` | `300` | Ventana del tope de reintentos |
 | `StartLimitBurst` | `3` | Máximo 3 arranques en 5 min; al superarlo la unidad queda `failed` y **deja de reintentar**. Este es el cortacircuitos del ciclo de reinicios |
@@ -81,6 +82,14 @@ cubren el requisito de separación entre reinicios y tope de reintentos.
 > `StartLimitIntervalSec` y `StartLimitBurst` van en la sección **`[Unit]`**, no en
 > `[Service]`. Ubicarlos en `[Service]` es un error silencioso: systemd los ignora y
 > el tope de reintentos no se aplica.
+
+> `Restart=always` y `SuccessExitStatus=143` son un par, no dos elecciones
+> independientes. Con `Restart=on-failure` y 143 declarado como salida correcta,
+> matar el proceso dejaría de provocar reinicio. Con `always` y sin declarar el 143,
+> toda parada deliberada queda registrada como fallo. Medido en este equipo: en una
+> salida 0 limpia `on-failure` deja el servicio caído y `always` lo reinicia; tras un
+> `kill`, el shutdown hook de la JVM convierte SIGTERM en exit 143, así que con la
+> combinación elegida el reinicio ocurre y el `stop` deliberado queda en `inactive`.
 
 Al quedar la unidad en `failed` el servicio no vuelve solo. Eso es deliberado: es
 preferible un servicio caído y alertado a un servicio reiniciándose en bucle contra
@@ -114,16 +123,45 @@ actual hace cosas que un `EnvironmentFile=` no puede reproducir:
 
 ## Verificación
 
-Cubre la prueba de aceptación de esta parte:
+Cubre la prueba de aceptación de esta parte. Las cuatro se ejecutaron sobre
+Donaciones y Web; los comandos y los resultados medidos están en
+[`supervision/README.md`](supervision/README.md).
 
 1. **Proceso muerto.** `kill` a un servicio; systemd lo reinicia tras `RestartSec`.
-   Queda registrado el incidente y la recuperación.
+   Queda registrado el incidente y la recuperación. → Reinicio a los 15s exactos,
+   PID nuevo, pidfile actualizado.
 2. **Dependencia caída.** Apagar el MySQL de Donaciones. Esperado: `liveness` sigue
    UP, `readiness` pasa a DOWN, se dispara la alerta y **no hay ningún reinicio**.
+   → `liveness` 200, `readiness` sin respuesta, `NRestarts=0`, mismo PID.
 3. **Tope de reintentos.** Forzar fallos de arranque repetidos; verificar que tras 3
    intentos en 5 minutos la unidad queda `failed` y deja de reintentar.
+   → `NRestarts=3`, unidad `failed`, *"Start request repeated too quickly"*.
 4. **Colgado sin morir.** Simular un proceso vivo con `liveness` DOWN; el watcher debe
-   reiniciarlo.
+   reiniciarlo. → Con `SIGSTOP`: bitácora 1/3 → 2/3 → reinicio, PID nuevo.
+
+### Un hallazgo que condiciona las alertas
+
+Con `SEGURIDAD_HABILITADA=true` — que es el modo normal, porque basta con que
+exista `keycloak/.env` — `/actuator/prometheus` responde **401** al raspado y el
+job de métricas queda ciego (`up=0`), mientras las sondas de salud siguen
+respondiendo 200 porque están explícitamente abiertas.
+
+Dos consecuencias:
+
+- Las reglas de alerta sobre caídas tienen que apoyarse en el **sondeo de las rutas
+  de salud**, no en `up` del job de métricas: con seguridad activada `up=0` no
+  distingue "proceso caído" de "raspado sin autorizar".
+- Para que los paneles de métricas tengan datos hay que resolver la credencial del
+  raspador: un cliente de Keycloak con rol de administrador y el bloque `oauth2`
+  que `observabilidad/prometheus/prometheus.yml` deja indicado. Queda como lo
+  primero a decidir en la etapa de reglas y tableros.
+
+Por eso el stack incorpora un sondeador de las rutas de salud: `/actuator/prometheus`
+no publica el estado de salud, así que sin él Prometheus no podría distinguir
+`liveness` de `readiness`, que es justo la distinción que decide si un servicio se
+reinicia o solo se alerta. Verificado: con el MySQL de Donaciones apagado,
+`probe_success{sonda="liveness"}=1` y `probe_success{sonda="readiness"}=0`, sin
+reinicios.
 
 ## Limitaciones conocidas
 
@@ -137,6 +175,7 @@ Cubre la prueba de aceptación de esta parte:
 
 ## Qué sigue
 
-Con esta decisión cerrada, el orden es: definir `liveness`/`readiness` en los cinco
-servicios, exponer las métricas, levantar el stack de monitoreo y recién entonces
-escribir las unidades y el watcher descritos acá.
+Las unidades y el vigía ya están escritos y verificados; viven en `supervision/`.
+Queda: las reglas de alerta sobre las sondas, el tablero de incidentes y
+recuperaciones, y la credencial del raspador para que los paneles de métricas
+tengan datos con la seguridad activada.

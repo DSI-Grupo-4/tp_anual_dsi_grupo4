@@ -78,6 +78,57 @@ find_jar() {
     ! -name "*-sources.jar" ! -name "*.original" 2>/dev/null | head -n1
 }
 
+# ---------------------------------------------------------------------------
+# Convivencia con el supervisor de procesos
+#
+# Un servicio puede estar gobernado por una unidad de usuario de systemd (ver
+# supervision/README.md). En ese caso este script no debe lanzarlo ni matarlo
+# por su cuenta: dos supervisores sobre el mismo proceso se pisan, los pidfiles
+# quedan inconsistentes y un SIGTERM externo dispara el reinicio automático.
+# Cuando hay unidad, se delega en systemd; cuando no la hay (o el equipo no
+# tiene systemd), el comportamiento es el de siempre.
+# ---------------------------------------------------------------------------
+
+unidad_de() { printf 'donatrack@%s.service' "$1"; }
+
+bajo_systemd() {
+  command -v systemctl >/dev/null 2>&1 || return 1
+  local unidad
+  unidad="$(unidad_de "$1")"
+  [[ "$(systemctl --user is-enabled "$unidad" 2>/dev/null)" == "enabled" ]] && return 0
+  [[ "$(systemctl --user is-active "$unidad" 2>/dev/null)" =~ ^(active|activating|failed)$ ]]
+}
+
+# Carga el entorno del servicio y filtra los secretos que no debe recibir el
+# proceso Java. Vive en una función aparte porque la usan dos arranques
+# distintos: este script y el envoltorio que ejecuta systemd.
+prepare_service_env() {
+  local name="$1" with_auth="$2"
+
+  load_env_file "$ROOT_DIR/$name/.env"
+  if [[ "$with_auth" == "1" ]]; then
+    load_env_file "$KEYCLOAK_ENV"
+    if [[ -z "${SEGURIDAD_HABILITADA:-}" ]]; then
+      export SEGURIDAD_HABILITADA=true
+    fi
+    case "$name" in
+      servicio-web) [[ -n "${KEYCLOAK_WEB_CLIENT_SECRET:-}" ]] && export KEYCLOAK_CLIENT_SECRET="$KEYCLOAK_WEB_CLIENT_SECRET" ;;
+      servicio-donaciones) [[ -n "${KEYCLOAK_DONACIONES_CLIENT_SECRET:-}" ]] && export KEYCLOAK_CLIENT_SECRET="$KEYCLOAK_DONACIONES_CLIENT_SECRET" ;;
+      servicio-incentivos) [[ -n "${KEYCLOAK_INCENTIVOS_CLIENT_SECRET:-}" ]] && export KEYCLOAK_CLIENT_SECRET="$KEYCLOAK_INCENTIVOS_CLIENT_SECRET" ;;
+      *) unset KEYCLOAK_CLIENT_SECRET ;;
+    esac
+    # No entregar al proceso Java las credenciales de administrador, MySQL ni
+    # Google que solo necesita Compose para configurar Keycloak.
+    unset KEYCLOAK_ADMIN_USERNAME KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD_PREVIOUS
+    unset KEYCLOAK_DB_PASSWORD KEYCLOAK_DB_ROOT_PASSWORD
+    unset KEYCLOAK_WEB_CLIENT_SECRET KEYCLOAK_DONACIONES_CLIENT_SECRET KEYCLOAK_INCENTIVOS_CLIENT_SECRET
+    unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
+  else
+    export SEGURIDAD_HABILITADA=false
+    unset KEYCLOAK_CLIENT_SECRET
+  fi
+}
+
 # Lee KEY=VALUE sin evaluar el contenido como código de shell. Acepta valores
 # delimitados por comillas y CRLF para que los .env funcionen igual en Windows.
 load_env_file() {
@@ -218,6 +269,20 @@ start_java_service() {
   local name="$1" with_auth="$2" port="${PORTS[$1]}"
   local pid_file="$PID_DIR/$name.pid"
 
+  if bajo_systemd "$name"; then
+    local unidad
+    unidad="$(unidad_de "$name")"
+    echo "==> $name lo gobierna systemd; se delega el arranque en $unidad."
+    # Si quedó en 'failed' por haber agotado el tope de reintentos, este
+    # arranque explícito es la intervención manual que levanta el cortacircuitos.
+    systemctl --user reset-failed "$unidad" 2>/dev/null
+    if ! systemctl --user start "$unidad"; then
+      echo "!! systemd no pudo arrancar $unidad. Revisá: journalctl --user -u $unidad -n 50" >&2
+      return 1
+    fi
+    return 0
+  fi
+
   if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
     echo "==> $name ya está corriendo (PID $(cat "$pid_file"), puerto $port)"
     return 0
@@ -232,28 +297,7 @@ start_java_service() {
 
   echo "==> Iniciando $name en el puerto $port..."
   (
-    load_env_file "$ROOT_DIR/$name/.env"
-    if [[ "$with_auth" == "1" ]]; then
-      load_env_file "$KEYCLOAK_ENV"
-      if [[ -z "${SEGURIDAD_HABILITADA:-}" ]]; then
-        export SEGURIDAD_HABILITADA=true
-      fi
-      case "$name" in
-        servicio-web) [[ -n "${KEYCLOAK_WEB_CLIENT_SECRET:-}" ]] && export KEYCLOAK_CLIENT_SECRET="$KEYCLOAK_WEB_CLIENT_SECRET" ;;
-        servicio-donaciones) [[ -n "${KEYCLOAK_DONACIONES_CLIENT_SECRET:-}" ]] && export KEYCLOAK_CLIENT_SECRET="$KEYCLOAK_DONACIONES_CLIENT_SECRET" ;;
-        servicio-incentivos) [[ -n "${KEYCLOAK_INCENTIVOS_CLIENT_SECRET:-}" ]] && export KEYCLOAK_CLIENT_SECRET="$KEYCLOAK_INCENTIVOS_CLIENT_SECRET" ;;
-        *) unset KEYCLOAK_CLIENT_SECRET ;;
-      esac
-      # No entregar al proceso Java las credenciales de administrador, MySQL ni
-      # Google que solo necesita Compose para configurar Keycloak.
-      unset KEYCLOAK_ADMIN_USERNAME KEYCLOAK_ADMIN_PASSWORD KEYCLOAK_ADMIN_PASSWORD_PREVIOUS
-      unset KEYCLOAK_DB_PASSWORD KEYCLOAK_DB_ROOT_PASSWORD
-      unset KEYCLOAK_WEB_CLIENT_SECRET KEYCLOAK_DONACIONES_CLIENT_SECRET KEYCLOAK_INCENTIVOS_CLIENT_SECRET
-      unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
-    else
-      export SEGURIDAD_HABILITADA=false
-      unset KEYCLOAK_CLIENT_SECRET
-    fi
+    prepare_service_env "$name" "$with_auth"
     exec nohup java -jar "$jar" --server.port="$port" > "$LOG_DIR/$name.log" 2>&1
   ) &
   echo $! > "$pid_file"
@@ -261,6 +305,18 @@ start_java_service() {
 
 stop_java_service() {
   local name="$1" pid_file="$PID_DIR/$1.pid"
+
+  if bajo_systemd "$name"; then
+    local unidad
+    unidad="$(unidad_de "$name")"
+    echo "==> Deteniendo $name vía systemd ($unidad)..."
+    # Matar el PID a mano sería contraproducente: la unidad lo volvería a
+    # levantar. La parada tiene que pedírsela a systemd.
+    systemctl --user stop "$unidad"
+    rm -f "$pid_file"
+    return 0
+  fi
+
   [[ -f "$pid_file" ]] || return 0
   local pid
   pid="$(cat "$pid_file")"
@@ -282,6 +338,18 @@ up() {
     echo "==> Modo sin Keycloak; se desactiva la seguridad de las APIs para este arranque."
   elif [[ -f "$KEYCLOAK_ENV" ]]; then
     with_auth=1
+  fi
+
+  # Las unidades de systemd deciden el modo por su cuenta, así que el flag hay
+  # que dejárselo escrito: si no, arrancar por acá y arrancar por systemd darían
+  # configuraciones de seguridad distintas.
+  local modo_env="$ROOT_DIR/supervision/modo.env"
+  if [[ -d "$ROOT_DIR/supervision" ]]; then
+    if [[ "$requested" == "--sin-keycloak" ]]; then
+      echo "DONATRACK_SIN_KEYCLOAK=1" > "$modo_env"
+    else
+      rm -f "$modo_env"
+    fi
   fi
 
   for name in $(implemented_services); do
@@ -322,11 +390,14 @@ status() {
       echo "  [N/A]  $name (sin código todavía)"
       continue
     fi
-    local pid_file="$PID_DIR/$name.pid"
+    local pid_file="$PID_DIR/$name.pid" supervisor=""
+    if bajo_systemd "$name"; then
+      supervisor="systemd: $(systemctl --user is-active "$(unidad_de "$name")" 2>/dev/null)"
+    fi
     if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
-      echo "  [UP]   $name (PID $(cat "$pid_file"), puerto ${PORTS[$name]})"
+      echo "  [UP]   $name (PID $(cat "$pid_file"), puerto ${PORTS[$name]}${supervisor:+, $supervisor})"
     else
-      echo "  [DOWN] $name"
+      echo "  [DOWN] $name${supervisor:+ ($supervisor)}"
     fi
   done
   echo ""
@@ -356,17 +427,22 @@ logs() {
   esac
 }
 
-cmd="${1:-up}"
-[[ $# -gt 0 ]] && shift
-case "$cmd" in
-  build) build ;;
-  up)
-    if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--sin-keycloak" ) ]]; then usage; exit 1; fi
-    up "${1:-}"
-    ;;
-  down) down ;;
-  status) status ;;
-  logs) logs "$@" ;;
-  -h|--help) usage ;;
-  *) usage; exit 1 ;;
-esac
+# Si este archivo se carga con 'source' (lo hace el envoltorio que ejecuta
+# systemd, para reutilizar prepare_service_env, find_jar y PORTS) no se ejecuta
+# ningún comando: solo quedan definidas las funciones.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  cmd="${1:-up}"
+  [[ $# -gt 0 ]] && shift
+  case "$cmd" in
+    build) build ;;
+    up)
+      if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--sin-keycloak" ) ]]; then usage; exit 1; fi
+      up "${1:-}"
+      ;;
+    down) down ;;
+    status) status ;;
+    logs) logs "$@" ;;
+    -h|--help) usage ;;
+    *) usage; exit 1 ;;
+  esac
+fi

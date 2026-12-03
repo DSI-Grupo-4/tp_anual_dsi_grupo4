@@ -21,6 +21,7 @@ docker compose down -v    # ademas borra las series y los tableros guardados
 | Prometheus | http://localhost:9090 | abierto |
 | Alertmanager | http://localhost:9093 | abierto |
 | Grafana | http://localhost:3000 | `admin` / `donatrack` |
+| Sondeador de salud | http://localhost:9115 | abierto |
 
 Las credenciales de Grafana se pisan con `GRAFANA_USER` y `GRAFANA_PASSWORD`.
 
@@ -43,6 +44,23 @@ Prometheus raspa `/actuator/prometheus` de los cinco servicios:
 Los servicios se levantan aparte, con `run-servicios.sh` desde la raiz del repo.
 Un servicio apagado aparece como target `down`, que es justamente la senal sobre
 la que se construyen las alertas.
+
+Y sondea las rutas de salud de esos mismos cinco servicios, via
+blackbox-exporter, en dos jobs separados:
+
+| Job | Ruta sondeada | Etiqueta |
+|---|---|---|
+| `donatrack-liveness` | `/actuator/health/liveness` | `sonda="liveness"` |
+| `donatrack-readiness` | `/actuator/health/readiness` | `sonda="readiness"` |
+
+Hacen falta porque `/actuator/prometheus` **no publica el estado de salud**: sin
+estos sondeos Prometheus no podria distinguir "el proceso esta colgado" de "le
+falta una dependencia", que es justo la distincion que decide si un servicio se
+reinicia o solo se alerta. La consulta es
+`probe_success{servicio="servicio-donaciones", sonda="liveness"}`.
+
+Verificado con el MySQL de Donaciones apagado: `liveness` sigue en 1 y
+`readiness` pasa a 0, sin que el servicio se reinicie.
 
 ## Dos detalles que no son obvios
 
@@ -79,13 +97,23 @@ recuperacion y no solo la caida.
 ## Con la seguridad activada
 
 Con `SEGURIDAD_HABILITADA=true`, `/actuator/prometheus` exige rol de
-administrador. Para que el raspado siga funcionando hay que sumar un bloque
-`oauth2` contra Keycloak en el job; `prometheus/prometheus.yml` lo deja indicado
-como comentario.
+administrador. **Y ese es el modo normal**: basta con que exista `keycloak/.env`
+para que el lanzador active la seguridad. Medido: el target de metricas queda
+`down` con `lastError: server returned HTTP status 401`.
+
+De ahi dos cosas:
+
+- Las **reglas de alerta sobre caidas se apoyan en `probe_success`**, no en `up`
+  del job de metricas. Con seguridad activada `up=0` no distingue "proceso
+  caido" de "raspado sin autorizar".
+- Para que los **paneles de metricas** tengan datos hay que darle una credencial
+  al raspador: un cliente de Keycloak con rol de administrador y el bloque
+  `oauth2` que `prometheus/prometheus.yml` deja indicado como comentario.
 
 Las sondas `/actuator/health`, `/actuator/health/liveness` y
 `/actuator/health/readiness` quedan abiertas en cualquier caso, de modo que la
-deteccion de caidas y los reinicios no dependen de que Keycloak este arriba.
+deteccion de caidas y los reinicios no dependen de que Keycloak este arriba ni de
+resolver esa credencial.
 
 ## Todavia no esta aca
 
@@ -93,4 +121,8 @@ deteccion de caidas y los reinicios no dependen de que Keycloak este arriba.
   carga (`rule_files`), pero todavia no hay reglas; se agregan sin reiniciar con
   `curl -X POST http://localhost:9090/-/reload`.
 - Los tableros. `grafana/provisioning/dashboards/` esta listo para recibirlos.
-- Las unidades del supervisor y el vigia que actua sobre las sondas.
+- La credencial del raspador para `/actuator/prometheus` con la seguridad
+  activada (ver mas arriba).
+
+El supervisor de procesos y el vigia que actua sobre las sondas ya estan: viven
+en `supervision/`, con su propio README.

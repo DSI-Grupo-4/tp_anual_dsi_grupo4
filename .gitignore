@@ -23,6 +23,10 @@ __pycache__/
 
 .servicios/
 .smoke-refactor/
+# Estado del vigía de salud (contadores de fallos por servicio)
+.vigia/
+# Modo de arranque que el lanzador le deja escrito al supervisor
+supervision/modo.env
 *.log
 *.pid
 node_modules/

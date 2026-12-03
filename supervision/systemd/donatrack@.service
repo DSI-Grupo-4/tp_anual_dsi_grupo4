@@ -1,0 +1,64 @@
+# Unidad plantilla: una instancia por servicio.
+#   systemctl --user start donatrack@servicio-donaciones.service
+#
+# %i se reemplaza por el nombre de la instancia (servicio-donaciones, ...).
+# __RAIZ__ lo reemplaza supervision/instalar.sh por la ruta del repo: systemd
+# exige rutas absolutas y el repo está en un lugar distinto en cada equipo.
+[Unit]
+Description=DonaTrack - %i
+Documentation=file://__RAIZ__/supervision/README.md
+After=network-online.target
+Wants=network-online.target
+
+# Cortacircuitos del ciclo de reinicios: como máximo 3 arranques en 5 minutos.
+# Al superarlo la unidad queda en 'failed' y deja de reintentar sola.
+#
+# Van en [Unit], no en [Service]. Puestos en [Service] systemd los ignora en
+# silencio y el tope no se aplica.
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+# El servicio no implementa sd_notify, así que no se puede usar Type=notify:
+# 'exec' confirma el arranque al ejecutar el binario, sin esperar un aviso que
+# nunca llega.
+Type=exec
+WorkingDirectory=__RAIZ__
+ExecStart=__RAIZ__/supervision/iniciar-servicio.sh %i
+
+# Opcional (el '-' es que puede no existir). Lo escribe el lanzador cuando se
+# pidió el modo sin Keycloak, para que arrancar por systemd y arrancar por el
+# script no terminen con configuraciones de seguridad distintas.
+EnvironmentFile=-__RAIZ__/supervision/modo.env
+
+# 'always' y no 'on-failure'. Para un servicio que debe estar siempre arriba
+# cualquier salida es anómala, incluida una salida 0 limpia, que 'on-failure'
+# deja caída. systemd además considera la terminación por una señal limpia
+# (SIGHUP, SIGINT, SIGTERM, SIGPIPE) una salida correcta: eso acá lo tapa el
+# shutdown hook de la JVM, que convierte SIGTERM en exit 143, pero depender de
+# ese detalle para que el reinicio funcione sería frágil.
+# Un 'systemctl stop' deliberado se respeta igual: systemd no reinicia tras una
+# parada explícita.
+Restart=always
+RestartSec=15s
+
+# La JVM responde a SIGTERM corriendo su shutdown hook y saliendo con 143. Sin
+# esta línea un 'systemctl stop' deliberado deja la unidad en 'failed': una
+# parada a propósito se vería como incidente y dispararía la alerta de
+# intervención manual.
+#
+# Esto solo es compatible con Restart=always. Con 'on-failure', declarar 143
+# como salida correcta haría que matar el proceso ya no provoque reinicio, que
+# es justo lo que hay que garantizar. Los dos parámetros van juntos.
+SuccessExitStatus=143
+
+TimeoutStartSec=90s
+TimeoutStopSec=30s
+
+# Se mantiene el destino de logs que ya usaba el lanzador, para no romper la
+# recolección de logs que corre sobre ese archivo.
+StandardOutput=append:__RAIZ__/logs/%i.log
+StandardError=append:__RAIZ__/logs/%i.log
+
+[Install]
+WantedBy=default.target

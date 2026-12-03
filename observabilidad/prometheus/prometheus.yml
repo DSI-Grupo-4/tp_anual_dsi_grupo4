@@ -50,6 +50,69 @@ scrape_configs:
     #   client_secret_file: /etc/prometheus/secretos/client-secret
     #   token_url: http://host.docker.internal:8180/realms/donatrack/protocol/openid-connect/token
 
+  # Sondas de salud, via blackbox-exporter.
+  #
+  # Hacen falta como job aparte porque /actuator/prometheus no publica el estado
+  # de salud: sin estos sondeos Prometheus no podria distinguir "colgado" de
+  # "le falta una dependencia", que es justo la distincion que decide si un
+  # servicio se reinicia o solo se alerta.
+  #
+  # Se separan en dos jobs, uno por sonda, para que la etiqueta "sonda" quede
+  # fija por job y las reglas de alerta puedan tratarlas distinto:
+  #   liveness DOWN  -> el proceso esta colgado, corresponde reiniciar
+  #   readiness DOWN -> dependencia caida, corresponde alertar y no reiniciar
+  - job_name: donatrack-liveness
+    metrics_path: /probe
+    params:
+      module: [sonda_salud]
+    static_configs:
+      - targets: ["http://host.docker.internal:8080/actuator/health/liveness"]
+        labels: { servicio: servicio-donaciones }
+      - targets: ["http://host.docker.internal:8081/actuator/health/liveness"]
+        labels: { servicio: servicio-incentivos }
+      - targets: ["http://host.docker.internal:8082/actuator/health/liveness"]
+        labels: { servicio: servicio-notificaciones }
+      - targets: ["http://host.docker.internal:8083/actuator/health/liveness"]
+        labels: { servicio: servicio-logistica }
+      - targets: ["http://host.docker.internal:8085/actuator/health/liveness"]
+        labels: { servicio: servicio-web }
+    relabel_configs:
+      # El destino real del raspado es el sondeador; la URL sondeada viaja como
+      # parametro. Sin este reemplazo Prometheus intentaria raspar al servicio.
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: url
+      - target_label: __address__
+        replacement: blackbox:9115
+      - target_label: sonda
+        replacement: liveness
+
+  - job_name: donatrack-readiness
+    metrics_path: /probe
+    params:
+      module: [sonda_salud]
+    static_configs:
+      - targets: ["http://host.docker.internal:8080/actuator/health/readiness"]
+        labels: { servicio: servicio-donaciones }
+      - targets: ["http://host.docker.internal:8081/actuator/health/readiness"]
+        labels: { servicio: servicio-incentivos }
+      - targets: ["http://host.docker.internal:8082/actuator/health/readiness"]
+        labels: { servicio: servicio-notificaciones }
+      - targets: ["http://host.docker.internal:8083/actuator/health/readiness"]
+        labels: { servicio: servicio-logistica }
+      - targets: ["http://host.docker.internal:8085/actuator/health/readiness"]
+        labels: { servicio: servicio-web }
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: url
+      - target_label: __address__
+        replacement: blackbox:9115
+      - target_label: sonda
+        replacement: readiness
+
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]

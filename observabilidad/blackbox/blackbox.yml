@@ -1,0 +1,23 @@
+# Sondeador de las rutas de salud de los servicios.
+#
+# Existe porque /actuator/prometheus NO publica el estado de salud: Prometheus
+# recolecta métricas de la aplicación, pero no sabe nada de liveness ni de
+# readiness. Sin este sondeador no se podría alertar sobre la distinción que
+# gobierna los reinicios (ver PERSONA3-monitoreo-y-autorestart.md).
+modules:
+  sonda_salud:
+    prober: http
+    timeout: 5s
+    http:
+      method: GET
+      # Actuator devuelve 200 con UP y 503 con DOWN, así que el código de
+      # estado alcanza para decidir. El cuerpo se verifica igual para que una
+      # respuesta 200 de otra cosa (un proxy, una pantalla de error) no pase
+      # por sana.
+      valid_status_codes: [200]
+      fail_if_body_not_matches_regexp:
+        - '"status"[[:space:]]*:[[:space:]]*"UP"'
+      # host.docker.internal puede resolver también a IPv6; fijar IPv4 evita
+      # un fallo de sondeo que no es del servicio.
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
