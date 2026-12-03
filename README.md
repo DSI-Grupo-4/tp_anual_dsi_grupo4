@@ -86,6 +86,7 @@
 │   │   └── iniciar-sesion.png
 │   └── principal.png
 ├── observabilidad
+│   ├── RATE-LIMITING.md
 │   ├── README.md
 │   ├── VALIDACION.md
 │   ├── docker-compose.yml
@@ -143,7 +144,7 @@
 ├── stop-servicios.ps1
 └── stop-servicios.sh
 
-50 directories, 78 files
+50 directories, 79 files
 ```
 <!-- TREE_END -->
 
