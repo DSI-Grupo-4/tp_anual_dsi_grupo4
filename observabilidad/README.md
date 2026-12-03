@@ -55,6 +55,21 @@ Alertmanager no tienen autenticacion propia, asi que en un servidor con IP
 publica exponerlos en `0.0.0.0` los deja abiertos a internet. Para llegar desde
 afuera va un proxy inverso adelante.
 
+> **La clave de Grafana se fija la primera vez y queda en el volumen.**
+> `GF_SECURITY_ADMIN_PASSWORD__FILE` solo aplica cuando Grafana inicializa su
+> base. Sobre un volumen que ya existia —por ejemplo al venir de una version
+> anterior del compose, que usaba una clave fija— sigue valiendo la clave vieja y
+> la del archivo da 401. Para forzarla:
+>
+> ```bash
+> docker compose -f observabilidad/docker-compose.yml exec grafana \
+>   grafana cli --homepath /usr/share/grafana admin reset-admin-password \
+>   "$(cat observabilidad/.runtime/grafana-password)"
+> ```
+>
+> Borrar el volumen tambien sirve, pero se lleva las anotaciones y las
+> preferencias; los tableros no, porque se reprovisionan desde el repo.
+
 `run-servicios.sh down`, `status` y `logs prometheus|grafana|alertmanager|blackbox`
 tambien incluyen observabilidad. En Windows, `stop-servicios.ps1` conserva su
 comportamiento; el stack se baja con
