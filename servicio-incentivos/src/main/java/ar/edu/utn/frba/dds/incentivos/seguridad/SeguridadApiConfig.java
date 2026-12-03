@@ -57,7 +57,8 @@ public class SeguridadApiConfig {
         };
 
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/error", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
+                .requestMatchers("/error", "/actuator/health", "/actuator/health/**",
+                        "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/ranking/**").permitAll()
                 // Sincronización desde Donaciones (IncentivosClient con token client_credentials).
                 .requestMatchers(HttpMethod.PUT, "/api/donantes/{id}/perfil").hasRole(SERVICIO)

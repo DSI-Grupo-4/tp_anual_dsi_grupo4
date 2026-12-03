@@ -29,6 +29,12 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Sondas de salud (/actuator/health) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <!-- Validacion de DTOs de entrada (@NotBlank, @NotNull, etc.) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

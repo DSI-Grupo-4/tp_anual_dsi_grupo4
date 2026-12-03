@@ -47,7 +47,8 @@ public class SeguridadApiConfig {
                 .withJwkSetUri(keycloakUrl + "/realms/donatrack/protocol/openid-connect/certs").build();
         decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/error", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
+                .requestMatchers("/error", "/actuator/health", "/actuator/health/**",
+                        "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .anyRequest().hasRole("ADMIN"))
             .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt
                 .decoder(decoder)

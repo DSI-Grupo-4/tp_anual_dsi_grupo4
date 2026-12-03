@@ -69,7 +69,8 @@ public class SeguridadApiConfig {
                 new AuthorizationDecision(controlDeFotos.esPublica(contexto.getVariables().get("id")));
 
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/error", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
+                .requestMatchers("/error", "/actuator/health", "/actuator/health/**",
+                        "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/rutas/{id}/seguimiento").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/planificador/callback").permitAll()
                 // Broker de Donaciones (token client_credentials de servicio-donaciones).
