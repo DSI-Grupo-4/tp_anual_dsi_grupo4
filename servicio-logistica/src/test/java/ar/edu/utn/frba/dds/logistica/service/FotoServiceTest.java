@@ -64,13 +64,13 @@ class FotoServiceTest {
 
     @Test
     void siSeConoceQuienSubeLaFotoLoAnotaEnLosMetadatos() {
-        when(gridFs.store(any(InputStream.class), anyString(), anyString(), any())).thenReturn(ID);
+        when(gridFs.store(any(InputStream.class), anyString(), anyString(), any(Document.class))).thenReturn(ID);
 
         FotoSubidaDTO subida = servicio.guardar(archivo("image/png", PNG), "cuenta-1");
 
-        ArgumentCaptor<Object> metadatos = ArgumentCaptor.forClass(Object.class);
+        ArgumentCaptor<Document> metadatos = ArgumentCaptor.forClass(Document.class);
         verify(gridFs).store(any(InputStream.class), anyString(), eq("image/png"), metadatos.capture());
-        assertThat(((Document) metadatos.getValue()).getString("subidaPor")).isEqualTo("cuenta-1");
+        assertThat(metadatos.getValue().getString("subidaPor")).isEqualTo("cuenta-1");
         assertThat(subida.getUrl()).isEqualTo("http://logistica.ejemplo.org/api/fotos/6730a1f2c3d4e5f607182930");
     }
 
