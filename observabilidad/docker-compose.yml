@@ -24,6 +24,10 @@ services:
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/reglas:/etc/prometheus/reglas:ro
+      # Secret del cliente con el que Prometheus pide su token a Keycloak. El
+      # directorio se versiona vacio; el archivo lo escribe ./secreto-raspador.sh
+      # y queda fuera de Git.
+      - ./secretos:/etc/prometheus/secretos:ro
       - prometheus-data:/prometheus
     ports:
       - "9090:9090"
@@ -79,6 +83,10 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      # Tableros versionados. Van en un directorio aparte del de proveedores
+      # porque Grafana trata todos los archivos del directorio del proveedor
+      # como tableros.
+      - ./grafana/tableros:/etc/grafana/tableros:ro
       - grafana-data:/var/lib/grafana
     ports:
       - "3000:3000"

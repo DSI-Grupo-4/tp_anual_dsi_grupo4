@@ -29,6 +29,7 @@ validar_secret() {
 validar_secret KEYCLOAK_WEB_CLIENT_SECRET "${KEYCLOAK_WEB_CLIENT_SECRET:-}"
 validar_secret KEYCLOAK_DONACIONES_CLIENT_SECRET "${KEYCLOAK_DONACIONES_CLIENT_SECRET:-}"
 validar_secret KEYCLOAK_INCENTIVOS_CLIENT_SECRET "${KEYCLOAK_INCENTIVOS_CLIENT_SECRET:-}"
+validar_secret KEYCLOAK_PROMETHEUS_CLIENT_SECRET "${KEYCLOAK_PROMETHEUS_CLIENT_SECRET:-}"
 
 ADMIN_USERNAME=${KEYCLOAK_ADMIN_USERNAME:-admin}
 if ! kc config credentials --server "$SERVIDOR" --realm master \
@@ -157,6 +158,18 @@ asegurar_cliente servicio-donaciones "{\"clientId\":\"servicio-donaciones\",\"na
 asegurar_cliente servicio-incentivos "{\"clientId\":\"servicio-incentivos\",\"name\":\"Servicio de Incentivos\",\"enabled\":true,$SERVICIO}" \
   "${KEYCLOAK_INCENTIVOS_CLIENT_SECRET:-}" >/dev/null
 
+# Raspador de métricas. Con la seguridad activada, /actuator/prometheus de cada
+# servicio exige rol de administrador: sin esta credencial el raspado responde
+# 401 y los tableros quedan sin datos. Solo client_credentials, sin flujo de
+# navegador: nadie se loguea con este cliente.
+#
+# Queda con el rol ADMIN del realm, que es el que ya exigen los endpoints de
+# métricas. Es más permiso del que necesita para leer métricas, así que su
+# secret se trata como el de cualquier otro cliente confidencial: fuera de Git.
+asegurar_cliente prometheus "{\"clientId\":\"prometheus\",\"name\":\"Raspador de métricas\",\"enabled\":true,$SERVICIO}" \
+  "${KEYCLOAK_PROMETHEUS_CLIENT_SECRET:-}" >/dev/null
+kc add-roles -r "$REALM" --uusername service-account-prometheus --rolename ADMIN
+
 # Donaciones crea o completa las cuentas de donantes y representantes.
 # Keycloak 26.8 exige el scope y la audiencia administrativos, además de los roles.
 # Como scope default, también se incluye al renovar los tokens client_credentials.
@@ -191,7 +204,8 @@ else
   echo "Sin GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET: no se configura el ingreso con Google."
 fi
 
-for variable in KEYCLOAK_WEB_CLIENT_SECRET KEYCLOAK_DONACIONES_CLIENT_SECRET KEYCLOAK_INCENTIVOS_CLIENT_SECRET; do
+for variable in KEYCLOAK_WEB_CLIENT_SECRET KEYCLOAK_DONACIONES_CLIENT_SECRET KEYCLOAK_INCENTIVOS_CLIENT_SECRET \
+                KEYCLOAK_PROMETHEUS_CLIENT_SECRET; do
   if [ -z "${!variable:-}" ]; then
     echo "Sin $variable: el cliente conserva el secret que ya tenía (verlo en la consola, pestaña Credentials)."
   fi

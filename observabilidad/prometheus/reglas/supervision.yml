@@ -116,17 +116,24 @@ groups:
             puede dispararse, porque sus series dejan de existir. Levantar el
             stack con 'docker compose up -d' desde observabilidad/.
 
-      # Pendiente de la credencial del raspador. Con la seguridad activada
-      # /actuator/prometheus responde 401 y este target esta permanentemente
-      # down, asi que la regla quedaria disparada para siempre y entrenaria al
-      # equipo a ignorar las alertas. Se habilita junto con el bloque oauth2 de
-      # prometheus.yml.
+      # Avisa que los paneles de metricas se quedaron sin datos. No es una
+      # caida: las sondas de salud son las que dicen si el servicio esta vivo, y
+      # esta regla no mira eso. Las dos causas habituales son que el raspado
+      # perdio la autorizacion (secret vencido o cliente borrado del realm) o
+      # que Keycloak esta abajo y Prometheus no puede pedir su token.
       #
-      # - alert: ServicioSinMetricas
-      #   expr: up{job="donatrack-servicios"} == 0
-      #   for: 10m
-      #   labels:
-      #     severity: info
-      #     accion: investigar
-      #   annotations:
-      #     resumen: "No se pueden recolectar las metricas de {{ $labels.servicio }}"
+      # Queda en "info" y con una espera larga a proposito: si el servicio esta
+      # caido de verdad, ServicioCaido ya aviso diez minutos antes.
+      - alert: ServicioSinMetricas
+        expr: up{job="donatrack-servicios"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1
+        for: 10m
+        labels:
+          severity: info
+          accion: investigar
+        annotations:
+          resumen: "No se pueden recolectar las metricas de {{ $labels.servicio }}"
+          descripcion: >-
+            El servicio responde a las sondas de salud, asi que esta vivo: lo que
+            falla es el raspado de /actuator/prometheus. Revisar que Keycloak este
+            arriba y que el secret del cliente 'prometheus' siga siendo el que
+            tiene observabilidad/secretos/client-secret.

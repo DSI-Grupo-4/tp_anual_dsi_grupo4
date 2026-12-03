@@ -151,10 +151,23 @@ Dos consecuencias:
 - Las reglas de alerta sobre caídas tienen que apoyarse en el **sondeo de las rutas
   de salud**, no en `up` del job de métricas: con seguridad activada `up=0` no
   distingue "proceso caído" de "raspado sin autorizar".
-- Para que los paneles de métricas tengan datos hay que resolver la credencial del
-  raspador: un cliente de Keycloak con rol de administrador y el bloque `oauth2`
-  que `observabilidad/prometheus/prometheus.yml` deja indicado. Queda como lo
-  primero a decidir en la etapa de reglas y tableros.
+- Para que los paneles de métricas tengan datos hay que autorizar el raspado.
+  **Resuelto** con el cliente `prometheus` del realm, que pide un token con
+  `client_credentials`: lo crea `keycloak/config/configurar-realm.sh` junto con
+  los demás clientes, de modo que queda declarado en el repo y no configurado a
+  mano en la consola. El secret vive fuera de Git y lo copia
+  `observabilidad/secreto-raspador.sh`. Medido: los cinco endpoints pasan de
+  401 a 200, y los cinco targets de métricas quedan `up`.
+
+Un detalle que apareció al resolverlo: `servicio-web` se autentica por sesión y
+**no tenía resource server**, así que un token en la cabecera no lo autenticaba y
+el raspado terminaba redirigido al formulario de login (302), no en 401. Se le
+agregó una cadena de filtros aparte, limitada a `/actuator/prometheus`, que corre
+antes que la del navegador. No habilita tokens en ninguna otra ruta.
+
+El cliente lleva el rol ADMIN del realm, que es el que ya exigen esos endpoints.
+Es más permiso del que necesita para leer métricas; la alternativa, si alguna vez
+molesta, es un rol propio aceptado solo en `/actuator/prometheus`.
 
 Por eso el stack incorpora un sondeador de las rutas de salud: `/actuator/prometheus`
 no publica el estado de salud, así que sin él Prometheus no podría distinguir
@@ -175,7 +188,24 @@ reinicios.
 
 ## Qué sigue
 
-Las unidades y el vigía ya están escritos y verificados; viven en `supervision/`.
-Queda: las reglas de alerta sobre las sondas, el tablero de incidentes y
-recuperaciones, y la credencial del raspador para que los paneles de métricas
-tengan datos con la seguridad activada.
+Esta parte está completa y verificada en ejecución:
+
+| Pieza | Dónde vive |
+|---|---|
+| Sondas `liveness` y `readiness` | los cinco `application.properties` |
+| Unidades de systemd y vigía de salud | `supervision/` |
+| Stack de recolección y avisos | `observabilidad/` |
+| Reglas de alerta y sus pruebas | `observabilidad/prometheus/` |
+| Tablero de incidentes y recuperaciones | `observabilidad/grafana/tableros/` |
+| Credencial del raspado de métricas | cliente `prometheus` del realm |
+
+Queda el **diagrama de despliegue**, que es la otra mitad de esta parte y no
+depende de nada de lo anterior.
+
+Para coordinar con el resto del equipo:
+
+- Las etiquetas `application` y `environment` que ponen los servicios tienen que
+  acordarse con quien centraliza los logs, porque si se renombran hay que rehacer
+  las consultas del tablero.
+- El rate limiting **no debe alcanzar `/actuator/**`**: si limita esas rutas, el
+  sondeo empieza a recibir 429 y se disparan alertas falsas.

@@ -41,14 +41,24 @@ scrape_configs:
         labels:
           servicio: servicio-web
 
-    # Con la seguridad activada /actuator/prometheus exige rol de administrador,
-    # asi que hay que sumar un bloque oauth2 contra Keycloak. Las sondas de salud
-    # quedan abiertas en cualquier caso, asi que la supervision no depende de esto.
+    # Con la seguridad activada /actuator/prometheus exige rol de administrador.
+    # Prometheus pide un token con client_credentials y lo renueva solo cuando
+    # vence. El cliente "prometheus" lo crea keycloak/config/configurar-realm.sh.
     #
-    # oauth2:
-    #   client_id: prometheus
-    #   client_secret_file: /etc/prometheus/secretos/client-secret
-    #   token_url: http://host.docker.internal:8180/realms/donatrack/protocol/openid-connect/token
+    # El secret va en un archivo y no aca, porque este archivo si se versiona.
+    # Lo escribe ./secreto-raspador.sh desde keycloak/.env, y sin ese archivo
+    # Prometheus no arranca.
+    #
+    # Ojo: el token se pide antes de cada raspado, asi que este job necesita
+    # Keycloak arriba incluso con la seguridad apagada en los servicios. Es solo
+    # este job: las sondas de salud no llevan token, de modo que la deteccion de
+    # caidas, los reinicios y los tableros de incidentes siguen funcionando con
+    # Keycloak apagado. Lo que se pierde en ese caso son los paneles de metricas
+    # de la aplicacion.
+    oauth2:
+      client_id: prometheus
+      client_secret_file: /etc/prometheus/secretos/client-secret
+      token_url: http://host.docker.internal:8180/realms/donatrack/protocol/openid-connect/token
 
   # Sondas de salud, via blackbox-exporter.
   #

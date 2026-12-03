@@ -135,3 +135,44 @@ tests:
         exp_samples:
           - labels: 'up{instance="blackbox:9115", job="blackbox"}'
             value: 0
+
+  # Raspado sin autorizacion: el servicio contesta las sondas, pero el job de
+  # metricas no puede leerlo. Es el sintoma del secret vencido o de Keycloak
+  # abajo, y no tiene que leerse como una caida.
+  - interval: 1m
+    name: metricas sin recolectar no se confunde con caida
+    input_series:
+      - series: 'up{job="donatrack-servicios", instance="host.docker.internal:8080", servicio="servicio-donaciones"}'
+        values: "0+0x14"
+      - series: 'probe_success{job="donatrack-liveness", servicio="servicio-donaciones", sonda="liveness"}'
+        values: "1+0x14"
+    promql_expr_test:
+      - expr: 'up{job="donatrack-servicios"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
+        eval_time: 11m
+        exp_samples:
+          - labels: 'up{instance="host.docker.internal:8080", job="donatrack-servicios", servicio="servicio-donaciones"}'
+            value: 0
+    alert_rule_test:
+      # Nadie tiene que ir a reiniciar nada por esto.
+      - eval_time: 11m
+        alertname: ServicioCaido
+        exp_alerts: []
+
+  # Y al reves: un servicio realmente caido tampoco deja raspar sus metricas,
+  # pero ahi el aviso que corresponde es ServicioCaido y no este. Sin el
+  # 'and liveness == 1' cada caida mandaria dos correos con causas distintas.
+  - interval: 1m
+    name: un servicio caido no alerta ademas por falta de metricas
+    input_series:
+      - series: 'up{job="donatrack-servicios", instance="host.docker.internal:8083", servicio="servicio-logistica"}'
+        values: "0+0x14"
+      - series: 'probe_success{job="donatrack-liveness", servicio="servicio-logistica", sonda="liveness"}'
+        values: "0+0x14"
+    promql_expr_test:
+      - expr: 'up{job="donatrack-servicios"} == 0 and on(servicio) probe_success{sonda="liveness"} == 1'
+        eval_time: 11m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: ServicioSinMetricas
+        exp_alerts: []

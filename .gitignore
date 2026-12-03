@@ -27,6 +27,9 @@ __pycache__/
 .vigia/
 # Modo de arranque que el lanzador le deja escrito al supervisor
 supervision/modo.env
+# Secret con el que Prometheus pide su token a Keycloak (lo escribe
+# observabilidad/secreto-raspador.sh desde keycloak/.env)
+observabilidad/secretos/client-secret
 *.log
 *.pid
 node_modules/

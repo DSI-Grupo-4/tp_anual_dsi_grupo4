@@ -94,6 +94,12 @@ misma politica que aplica el supervisor:
 | `ServicioInestable` | `liveness` cambio 4+ veces en 15m | — | `investigar` |
 | `ReadinessLento` | el sondeo de `readiness` tarda > 2s | 5m | `investigar` |
 | `MonitoreoCiego` | el sondeador no responde | 2m | `investigar` |
+| `ServicioSinMetricas` | el raspado falla **con** el servicio vivo | 10m | `investigar` |
+
+`ServicioSinMetricas` avisa que los paneles de metricas se quedaron sin datos, y
+no que el servicio se cayo: exige `liveness` arriba justamente para no mandar un
+segundo correo con otra causa cuando el servicio esta caido de verdad. Las dos
+razones habituales son un secret vencido y Keycloak abajo.
 
 `ServicioCaido` espera un minuto y el vigia reinicia a los 90 segundos, asi que
 en el caso normal la alerta se dispara, el sistema se recupera solo y llega la
@@ -191,39 +197,151 @@ como un `if`/`else`. Ademas desiste del envio ante un error de plantilla
 ("unrecoverable error"), asi que despues de corregir hay que esperar el proximo
 `group_interval` para ver el resultado.
 
+## Tableros
+
+Hay uno: **DonaTrack — incidentes y recuperaciones**, en la carpeta `DonaTrack`.
+
+    http://localhost:3000/d/donatrack-incidentes
+
+Vive en `grafana/tableros/incidentes.json` y lo carga el proveedor
+`grafana/provisioning/dashboards/tableros.yml`. Esta en el repo y no en la base
+de Grafana, de modo que se recrea igual en cualquier instalacion. Por eso tambien
+el datasource declara `uid: prometheus` fijo: sin eso Grafana genera un uid
+distinto por instalacion y los paneles del archivo apuntarian a un datasource
+inexistente.
+
+Los JSON van en `grafana/tableros/` y no junto al proveedor: Grafana trata todos
+los archivos del directorio del proveedor como tableros, e intentaria leer el
+`.yml` como uno.
+
+`allowUiUpdates: false`, asi que los cambios hechos a mano en la interfaz no
+sobreviven a un reinicio. Para modificar un panel conviene editarlo en la
+interfaz, exportarlo con **Share > Export > Save to file** y reemplazar el JSON.
+
+El tablero tiene cinco secciones:
+
+| Seccion | Que muestra |
+|---|---|
+| Estado ahora | cuantos servicios responden y cual esta caido |
+| Alertas activas | lo que esta disparado, con la columna `accion` |
+| Incidentes y recuperaciones | dos lineas de tiempo, `liveness` y `readiness` |
+| Resumen del periodo | disponibilidad, cambios de estado, demora del sondeo |
+| Metricas de los procesos | arranque, memoria, trafico y errores 5xx |
+
+Las dos lineas de tiempo son el centro: **comparar una con la otra es lo que
+distingue un proceso caido de una dependencia que falta**. Si la de abajo esta
+naranja y la de arriba verde, el servicio esta degradado y reiniciarlo no
+arreglaria nada; si las dos estan rojas, el proceso se cayo. Esa es la misma
+distincion que decide si el supervisor reinicia.
+
+El panel **"Tiempo desde el ultimo arranque"** es la evidencia directa del
+autorestart: cae a cero en cada reinicio, asi que un diente de sierra ahi se
+corresponde con un tramo rojo en la linea de `liveness`.
+
+Las tres primeras secciones se apoyan en las sondas y **funcionan con Keycloak
+apagado**. La ultima necesita el raspado autorizado (ver mas abajo); sin
+credencial queda vacia y el resto del tablero sigue sirviendo.
+
+El selector `Servicio` de arriba filtra todos los paneles a la vez.
+
 ## Con la seguridad activada
 
 Con `SEGURIDAD_HABILITADA=true`, `/actuator/prometheus` exige rol de
 administrador. **Y ese es el modo normal**: basta con que exista `keycloak/.env`
-para que el lanzador active la seguridad. Medido: el target de metricas queda
-`down` con `lastError: server returned HTTP status 401`.
-
-De ahi dos cosas:
-
-- Las **reglas de alerta sobre caidas se apoyan en `probe_success`**, no en `up`
-  del job de metricas. Con seguridad activada `up=0` no distingue "proceso
-  caido" de "raspado sin autorizar".
-- Para que los **paneles de metricas** tengan datos hay que darle una credencial
-  al raspador: un cliente de Keycloak con rol de administrador y el bloque
-  `oauth2` que `prometheus/prometheus.yml` deja indicado como comentario.
+para que el lanzador active la seguridad. Sin credencial, el target de metricas
+queda `down` con `lastError: server returned HTTP status 401`.
 
 Las sondas `/actuator/health`, `/actuator/health/liveness` y
-`/actuator/health/readiness` quedan abiertas en cualquier caso, de modo que la
-deteccion de caidas y los reinicios no dependen de que Keycloak este arriba ni de
-resolver esa credencial.
+`/actuator/health/readiness` quedan abiertas en cualquier caso. Por eso **las
+reglas de alerta sobre caidas se apoyan en `probe_success` y no en `up`** del job
+de metricas: con la seguridad activada `up == 0` no distingue "proceso caido" de
+"raspado sin autorizar", y la deteccion de caidas no tiene que depender de que
+Keycloak este arriba.
 
-## Todavia no esta aca
+### La credencial del raspador
 
-- Las reglas de alerta. `prometheus/reglas/` esta montado y Prometheus ya lo
-  carga (`rule_files`), pero todavia no hay reglas; se agregan sin reiniciar con
-  `curl -X POST http://localhost:9090/-/reload`.
-- Los tableros. `grafana/provisioning/dashboards/` esta listo para recibirlos.
-- La credencial del raspador para `/actuator/prometheus` con la seguridad
-  activada (ver mas arriba).
+Prometheus se autentica con el cliente `prometheus` del realm, que pide un token
+con `client_credentials` y lo renueva cuando vence. El cliente lo crea
+`keycloak/config/configurar-realm.sh` junto con los demas, asi que no hay que
+tocar la consola: queda declarado en el repo y se vuelve a aplicar en cada `up`.
 
-El supervisor de procesos y el vigia que actua sobre las sondas ya estan: viven
-en `supervision/`, con su propio README. Las reglas de alerta tambien, en
-`prometheus/reglas/`.
+Puesta en marcha, una sola vez:
+
+```bash
+# 1. Elegir el secret (minimo 16 caracteres: letras, numeros y . _ ~ -)
+#    en keycloak/.env:
+#      KEYCLOAK_PROMETHEUS_CLIENT_SECRET=...
+# 2. Levantar los servicios, para que keycloak-config aplique el cliente:
+./run-servicios.sh up
+# 3. Copiar el secret al archivo que lee Prometheus:
+./observabilidad/secreto-raspador.sh
+```
+
+El secret no va en `prometheus.yml`, porque ese archivo se versiona: va en
+`observabilidad/secretos/client-secret`, que esta en `.gitignore`. Prometheus lo
+lee con `client_secret_file`, que es la unica via disponible porque **Prometheus
+no expande variables de entorno en su configuracion**.
+
+Para verificar que la credencial sirve, sin pasar por Prometheus:
+
+```bash
+secreto="$(cat observabilidad/secretos/client-secret)"
+token="$(curl -s -X POST http://localhost:8180/realms/donatrack/protocol/openid-connect/token \
+  -d grant_type=client_credentials -d client_id=prometheus \
+  --data-urlencode "client_secret=$secreto" | jq -r .access_token)"
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $token" \
+  http://localhost:8080/actuator/prometheus    # 200
+```
+
+Tres cosas que conviene saber:
+
+**El cliente tiene el rol ADMIN del realm**, que es el que ya exigen los
+endpoints de metricas. Es mas permiso del que necesita para leer metricas, asi
+que su secret se trata como el de cualquier otro cliente confidencial. La
+alternativa, si alguna vez molesta, es un rol propio aceptado solo en
+`/actuator/prometheus`.
+
+**Este job necesita Keycloak arriba, incluso con la seguridad apagada en los
+servicios**, porque el token se pide antes de cada raspado. Es solo este job: las
+sondas de salud no llevan token, de modo que la deteccion de caidas, los
+reinicios y los tableros de incidentes siguen funcionando con Keycloak apagado.
+Lo que se pierde en ese caso son los paneles de metricas de la aplicacion.
+
+**El archivo del secret queda legible por todos en el equipo** (`644`). El
+contenedor de Prometheus corre como `nobody`, con un usuario distinto al del
+equipo, y con permisos `600` el raspado falla con `permission denied`. La barrera
+real del archivo es `.gitignore`; en un equipo compartido con otras personas
+conviene en cambio dejarlo con dueño `root` y correr el contenedor con `user:`.
+
+### servicio-web es distinto
+
+Los otros cuatro modulos ya validaban tokens, asi que les alcanzo con dejar las
+sondas abiertas. `servicio-web` se autentica **por sesion** (`oauth2Login`): no
+tenia resource server, y un token en la cabecera no lo autenticaba, con lo que el
+raspado terminaba redirigido al formulario de login (302) en vez de 401.
+
+Por eso tiene una cadena de filtros aparte, `filtroMetricas` en
+`SeguridadConfig`, que corre antes que la del navegador y solo cubre
+`/actuator/prometheus`. No habilita tokens Bearer en ninguna otra ruta.
+
+## Que falta
+
+Nada de lo que depende de este directorio. Las reglas de alerta estan en
+`prometheus/reglas/` con sus pruebas en `prometheus/pruebas/`, el tablero en
+`grafana/tableros/`, la credencial del raspador resuelta con el cliente
+`prometheus` del realm, y el supervisor de procesos con el vigia que actua sobre
+las sondas en `supervision/`, que tiene su propio README.
+
+Lo que queda abierto es de alcance mas amplio que el monitoreo:
+
+- **Un solo tablero.** Alcanza para incidentes y recuperaciones, que es lo que
+  este directorio tiene que mostrar. Logs y trazas son de otra persona del
+  equipo y van a querer sus propios paneles.
+- **Las etiquetas `application` y `environment`** las pone cada servicio y
+  todavia no se acordaron con quien centraliza los logs; si se renombran, hay
+  que rehacer las consultas del tablero.
+- **El rate limiting no debe alcanzar `/actuator/**`.** Si limita esas rutas, el
+  sondeo empieza a recibir 429 y se van a disparar alertas falsas.
 
 ## Verificado de punta a punta
 
@@ -236,3 +354,18 @@ Con Donaciones y Notificaciones bajo supervision:
 | Escalamiento | `ServicioCaido` a 1m y `ServicioSinRecuperar` a 6m en los servicios apagados |
 | Correo de incidente | 8 enviados, 0 fallidos, con la descripcion completa |
 | Correo de recuperacion | `[RESOLVED]` de `ServicioCaido` y `ServicioSinRecuperar` al levantar el servicio |
+
+Y del raspado autorizado y el tablero:
+
+| Lo que se probo | Resultado |
+|---|---|
+| Endpoints de metricas | los cinco: **401 sin token, 200 con token** |
+| Sondas de salud | siguen en 200 sin token |
+| Targets del job de metricas | los cinco `up`, sin `lastError` |
+| Rol del token | `azp=prometheus`, `realm_access.roles` incluye `ADMIN` |
+| Consultas del tablero | las 11 devuelven series; 5xx y alertas vacias por no haber nada roto |
+| Pruebas de las reglas | 8 casos, `promtool test rules` SUCCESS |
+| Incidente (proceso muerto a mano) | `liveness=0`, `readiness=0`, `ServicioCaido` con `accion=reiniciar` |
+| `ServicioSinMetricas` en ese incidente | **no** se disparo, aunque su target estuviera `down`: la guarda `liveness == 1` lo evita |
+| Recuperacion | sondas en 1, ninguna alerta disparada, `changes(...[1h]) = 2` en el servicio afectado y 0 en los otros |
+| Panel "tiempo desde el ultimo arranque" | el contador paso de 382 s a 15 s, o sea que el reinicio se ve |

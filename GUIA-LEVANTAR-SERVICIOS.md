@@ -348,10 +348,11 @@ Qué configura:
   - `true`: Gmail real, con `KEYCLOAK_SMTP_USERNAME`/`KEYCLOAK_SMTP_PASSWORD` (puede ser la misma cuenta de `servicio-notificaciones/.env`). Las credenciales pueden quedar siempre cargadas: alcanza con tocar este booleano para pasar de probar a gastar cuota real y volver, sin editar nada más.
 - Cliente `servicio-web` (login, logout, cuenta de servicio para la landing) con mappers de `realm_access.roles`, `donante_id` y `entidad_ids` en el ID token y el access token.
 - Clientes `servicio-donaciones` y `servicio-incentivos`, solo con cuenta de servicio. La de Donaciones recibe `manage-users`, `view-users`, `query-users` y `view-realm` de `realm-management`: los usa para crear y completar cuentas de donantes y representantes.
+- Cliente `prometheus`, solo con cuenta de servicio, con el rol `ADMIN` del realm. Es el que usa el recolector de métricas para leer `/actuator/prometheus`, que con la seguridad activada responde 401 sin token. Ver `observabilidad/README.md`.
 - Atributos de usuario no declarados en modo `ADMIN_EDIT`: el usuario no ve ni edita `donante_id` ni `entidad_ids`.
 - Google, si están `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`.
 
-Antes de correrlo, completar en `keycloak\.env` los secrets de los clientes (`KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_DONACIONES_CLIENT_SECRET`, `KEYCLOAK_INCENTIVOS_CLIENT_SECRET`). Cada secret debe tener al menos 16 caracteres entre letras, números y `. _ ~ -`. Los lanzadores los asignan a sus servicios correspondientes y habilitan seguridad por defecto; para dejar un servicio abierto, establecer `SEGURIDAD_HABILITADA=false` en su propio `.env`.
+Antes de correrlo, completar en `keycloak\.env` los secrets de los clientes (`KEYCLOAK_WEB_CLIENT_SECRET`, `KEYCLOAK_DONACIONES_CLIENT_SECRET`, `KEYCLOAK_INCENTIVOS_CLIENT_SECRET`, `KEYCLOAK_PROMETHEUS_CLIENT_SECRET`). Cada secret debe tener al menos 16 caracteres entre letras, números y `. _ ~ -`. Los lanzadores los asignan a sus servicios correspondientes y habilitan seguridad por defecto; para dejar un servicio abierto, establecer `SEGURIDAD_HABILITADA=false` en su propio `.env`.
 
 ```powershell
 docker compose --env-file keycloak/.env --profile auth -f docker-compose.integration.yml run --rm --no-deps keycloak-config

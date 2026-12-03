@@ -3,6 +3,10 @@ apiVersion: 1
 datasources:
   - name: Prometheus
     type: prometheus
+    # uid fijo: los tableros versionados lo referencian por este valor. Sin
+    # declararlo, Grafana genera uno distinto en cada instalacion y los paneles
+    # quedarian apuntando a un datasource que no existe.
+    uid: prometheus
     access: proxy
     url: http://prometheus:9090
     isDefault: true
