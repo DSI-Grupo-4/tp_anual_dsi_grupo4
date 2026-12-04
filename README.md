@@ -15,15 +15,6 @@
 <!-- TREE_START -->
 ```text
 .
-├── Dockerfile
-├── GUIA-LEVANTAR-SERVICIOS.md
-├── NOTIFICACIONES.md
-├── PERSONA3-monitoreo-y-autorestart.md
-├── PERSONA5-parte3.md
-├── PERSONA5-parte4.md
-├── PERSONA5-parte5.md
-├── PERSONA5.md
-├── README.md
 ├── assets_md
 │   └── Diagrama_de_Despliegue_Inicial.png
 ├── cli.py
@@ -32,11 +23,9 @@
 │   ├── entrega4-requerimientos.md
 │   └── entrega5-requerimientos.md
 ├── contrato-ubicacion-para-persona4.md
-├── decisiones-persona5-borrador-parte5.md
 ├── decisiones-persona5-borrador.md
-├── decisiones.md
+├── decisiones-persona5-borrador-parte5.md
 ├── diagramas
-│   ├── SERVICIOS.json
 │   ├── arquitectura
 │   │   ├── componentes.puml
 │   │   └── img
@@ -46,14 +35,19 @@
 │   │   ├── incentivos.puml
 │   │   ├── logistica.puml
 │   │   └── notificaciones.puml
-│   └── der
-│       ├── donaciones.txt
-│       ├── incentivos.txt
-│       ├── logistica.txt
-│       ├── notificaciones.txt
-│       └── pdf
+│   ├── der
+│   │   ├── donaciones.txt
+│   │   ├── incentivos.txt
+│   │   ├── logistica.txt
+│   │   ├── notificaciones.txt
+│   │   └── pdf
+│   └── SERVICIOS.json
 ├── docker-compose.integration.yml
+├── Dockerfile
+├── donatrack.ps1
+├── donatrack.sh
 ├── endpoints.md
+├── GUIA-LEVANTAR-SERVICIOS.md
 ├── keycloak
 │   ├── config
 │   │   └── configurar-realm.sh
@@ -86,18 +80,21 @@
 │   │   ├── crear-cuenta-donante.png
 │   │   └── iniciar-sesion.png
 │   └── principal.png
+├── NOTIFICACIONES.md
 ├── observabilidad
-│   ├── RATE-LIMITING.md
-│   ├── README.md
-│   ├── VALIDACION.md
 │   ├── alertmanager
 │   │   └── alertmanager.yml
+│   ├── alloy
+│   │   └── config.alloy
 │   ├── blackbox
 │   │   └── blackbox.yml
 │   ├── docker-compose.yml
 │   ├── grafana
 │   │   ├── dashboards
 │   │   └── provisioning
+│   ├── LOGS-Y-TRAZAS.md
+│   ├── loki
+│   │   └── loki.yaml
 │   ├── preparar.ps1
 │   ├── preparar.sh
 │   ├── prometheus
@@ -105,8 +102,16 @@
 │   │   ├── pruebas
 │   │   ├── reglas
 │   │   └── targets
-│   └── secretos
-│       └── client-secret
+│   ├── RATE-LIMITING.md
+│   ├── tempo
+│   │   └── tempo.yaml
+│   ├── VALIDACION.md
+│   └── verificar-logs-sensibles.sh
+├── PERSONA3-monitoreo-y-autorestart.md
+├── PERSONA5.md
+├── PERSONA5-parte3.md
+├── PERSONA5-parte4.md
+├── PERSONA5-parte5.md
 ├── pom.xml
 ├── render.yaml
 ├── run-servicio.ps1
@@ -120,18 +125,18 @@
 │       ├── main
 │       └── test
 ├── servicio-incentivos
-│   ├── Makefile
-│   ├── README.md
 │   ├── docker-compose.yml
+│   ├── Makefile
 │   ├── pom.xml
+│   ├── README.md
 │   ├── src
 │   │   ├── main
 │   │   └── test
 │   └── workflows
-│       ├── Workflow-Ranking.json
 │       ├── servicio-incentivos-difusion.json
 │       ├── servicio-incentivos.json
-│       └── servicio-insignias.json
+│       ├── servicio-insignias.json
+│       └── Workflow-Ranking.json
 ├── servicio-logistica
 │   ├── pom.xml
 │   └── src
@@ -143,23 +148,23 @@
 │       ├── main
 │       └── test
 ├── servicio-web
-│   ├── README.md
 │   ├── herramientas
 │   │   └── accesibilidad
 │   ├── pom.xml
+│   ├── README.md
 │   └── src
 │       ├── main
 │       └── test
 ├── stop-servicios.ps1
 ├── stop-servicios.sh
 └── supervision
+    ├── instalar.sh
     ├── README.md
     ├── Supervisor.java
-    ├── instalar.sh
     └── systemd
         └── donatrack-supervisor.service
 
-57 directories, 87 files
+59 directories, 90 files
 ```
 <!-- TREE_END -->
 
@@ -169,7 +174,7 @@
 
 ## Levantar el sistema en tu equipo
 
-Un solo comando para los 17 componentes (infraestructura, observabilidad, los
+Un solo comando para los 20 componentes (infraestructura, observabilidad, los
 cinco servicios y el supervisor):
 
 ```bash

@@ -157,7 +157,7 @@ public class RegistroCuentaService {
         try {
             cuentas.vincularUsuario(usuarioId, email);
         } catch (RestClientException | IllegalStateException e) {
-            log.warn("El registro quedó guardado pero no se pudo vincular la cuenta {} en el momento: {}", usuarioId, e.getMessage());
+            log.warn("El registro quedó guardado pero no se pudo vincular la cuenta {} en el momento: {}", usuarioId, ar.edu.utn.frba.dds.donaciones.observabilidad.DatosSensibles.depurar(e.getMessage()));
         }
     }
 

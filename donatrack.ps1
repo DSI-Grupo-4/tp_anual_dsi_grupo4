@@ -15,7 +15,7 @@
 #   .\donatrack.ps1 up grafana mysql      componentes sueltos
 #   .\donatrack.ps1 down donaciones       baja a proposito: NO lo recupera nadie
 #   .\donatrack.ps1 probar donaciones     lo tira y mide si el supervisor lo levanta
-#   .\donatrack.ps1 status                estado de los 17 componentes
+#   .\donatrack.ps1 status                estado de los 20 componentes
 #   .\donatrack.ps1 logs grafana          sigue el log
 #   .\donatrack.ps1 listar                que objetivos acepta
 #
@@ -72,7 +72,10 @@ $catalogo = [ordered]@{
     prometheus     = @{ cat = "obs";   donde = "compose-obs";  puerto = 9090;  deps = @() }
     alertmanager   = @{ cat = "obs";   donde = "compose-obs";  puerto = 9093;  deps = @() }
     blackbox       = @{ cat = "obs";   donde = "compose-obs";  puerto = 9115;  deps = @() }
-    grafana        = @{ cat = "obs";   donde = "compose-obs";  puerto = 3000;  deps = @("prometheus") }
+    loki           = @{ cat = "obs";   donde = "compose-obs";  puerto = 3100;  deps = @() }
+    tempo          = @{ cat = "obs";   donde = "compose-obs";  puerto = 3200;  deps = @() }
+    alloy          = @{ cat = "obs";   donde = "compose-obs";  puerto = $null; deps = @("loki") }
+    grafana        = @{ cat = "obs";   donde = "compose-obs";  puerto = 3000;  deps = @("prometheus", "loki", "tempo") }
     donaciones     = @{ cat = "core";  donde = "java";         puerto = 8080;  deps = @("mysql", "rabbitmq") }
     incentivos     = @{ cat = "core";  donde = "java";         puerto = 8081;  deps = @("mysql", "rabbitmq") }
     notificaciones = @{ cat = "core";  donde = "java";         puerto = 8082;  deps = @("mysql", "rabbitmq", "mailpit") }
@@ -84,7 +87,7 @@ $catalogo = [ordered]@{
 # Orden de arranque: infra, observabilidad, core, supervisor. Web al final de
 # core porque consume las APIs de los otros cuatro.
 $ordenUp = @("mysql", "mongo", "rabbitmq", "mailpit", "adminer", "n8n", "keycloak",
-             "prometheus", "alertmanager", "blackbox", "grafana",
+             "prometheus", "alertmanager", "blackbox", "loki", "tempo", "alloy", "grafana",
              "donaciones", "incentivos", "notificaciones", "logistica", "web",
              "supervisor")
 

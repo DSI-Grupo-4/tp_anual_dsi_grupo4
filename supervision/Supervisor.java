@@ -152,6 +152,9 @@ public final class Supervisor {
     static final Path RAIZ = Path.of("").toAbsolutePath().normalize();
     static final Path DIR_LOGS = RAIZ.resolve("logs");
     static final Path DIR_PIDS = RAIZ.resolve(".pids");
+    /** Donde los servicios escriben el log JSON que Alloy manda a Loki. */
+    static final Path DIR_LOGS_SERVICIOS =
+            RAIZ.resolve("observabilidad").resolve(".runtime").resolve("logs");
     static final Path ENV_KEYCLOAK = RAIZ.resolve("keycloak").resolve(".env");
     static final Path BITACORA = DIR_LOGS.resolve("supervisor.log");
     static final Path PID_SUPERVISOR = DIR_PIDS.resolve("supervisor.pid");
@@ -709,6 +712,21 @@ public final class Supervisor {
         }
 
         PROHIBIDAS.forEach(env::remove);
+
+        // Logs JSON que lee Alloy para mandarlos a Loki. Tiene que estar aca y no
+        // solo en los lanzadores: el supervisor es el que arranca los servicios en
+        // el uso normal, asi que sin esto Loki se quedaria vacio justamente en el
+        // camino habitual. Misma ruta que prepare_service_env de run-servicios.sh.
+        try {
+            Files.createDirectories(DIR_LOGS_SERVICIOS);
+            env.put("DONATRACK_LOG_FILE",
+                    "observabilidad/.runtime/logs/" + s.nombre() + ".log");
+        } catch (IOException e) {
+            // Sin directorio de logs el servicio arranca igual; lo que se pierde
+            // es el envio a Loki, no el servicio.
+            System.out.printf("  %-24s aviso: no se pudo preparar %s (%s)%n",
+                    s.nombre(), DIR_LOGS_SERVICIOS, e.getMessage());
+        }
 
         // Guarda del invariante: si alguna credencial prohibida sobrevivio, no
         // se arranca. Preferible un servicio caido y avisado a uno corriendo

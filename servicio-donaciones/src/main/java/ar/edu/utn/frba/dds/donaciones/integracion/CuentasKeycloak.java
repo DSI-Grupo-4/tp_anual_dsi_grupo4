@@ -80,7 +80,8 @@ public class CuentasKeycloak {
     public CuentasKeycloak(TokenServicio token, PropiedadRecursos propiedad, DonanteRepository donantes,
                            EntidadBeneficiariaRepository entidades, PlatformTransactionManager transacciones,
                            @Value("${donatrack.seguridad.keycloak-url:http://localhost:8180}") String keycloakUrl,
-                           @Value("${donatrack.web-url:http://localhost:8085}") String webUrl) {
+                           @Value("${donatrack.web-url:http://localhost:8085}") String webUrl,
+                           org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observaciones) {
         this.token = token;
         this.propiedad = propiedad;
         this.donantes = donantes;
@@ -91,10 +92,12 @@ public class CuentasKeycloak {
         var transporte = new SimpleClientHttpRequestFactory();
         transporte.setConnectTimeout(3000);
         transporte.setReadTimeout(10000);
-        this.admin = RestClient.builder().requestFactory(transporte)
+        RestClient.Builder cliente = RestClient.builder().requestFactory(transporte)
                 .baseUrl(keycloakUrl + "/admin/realms/donatrack")
-                .requestInterceptor(token.interceptor())
-                .build();
+                .requestInterceptor(token.interceptor());
+        io.micrometer.observation.ObservationRegistry registro = observaciones.getIfAvailable();
+        if (registro != null) cliente.observationRegistry(registro);
+        this.admin = cliente.build();
     }
 
     public void encolarDonante(Long id) {
@@ -168,10 +171,10 @@ public class CuentasKeycloak {
                             e.getStatusCode().value());
                     return;
                 }
-                logger.error("Keycloak rechazó la cuenta {} ({}): {}", nombre, e.getStatusCode().value(), e.getMessage());
+                logger.error("Keycloak rechazó la cuenta {} ({}): {}", nombre, e.getStatusCode().value(), ar.edu.utn.frba.dds.donaciones.observabilidad.DatosSensibles.depurar(e.getMessage()));
                 borrar(archivo);
             } catch (RestClientException e) {
-                logger.warn("Cuentas de Keycloak pendientes ({}): {}", nombre, e.getMessage());
+                logger.warn("Cuentas de Keycloak pendientes ({}): {}", nombre, ar.edu.utn.frba.dds.donaciones.observabilidad.DatosSensibles.depurar(e.getMessage()));
                 return;
             } catch (IOException | RuntimeException e) {
                 logger.error("No se pudo sincronizar la cuenta {}: {}", nombre, e.getMessage(), e);
@@ -357,7 +360,7 @@ public class CuentasKeycloak {
                             .build(usuarioId))
                     .body(List.of("UPDATE_PASSWORD")).retrieve().toBodilessEntity();
         } catch (RestClientException e) {
-            logger.warn("No se pudo enviar el mail de acceso a la cuenta {}: {}", usuarioId, e.getMessage());
+            logger.warn("No se pudo enviar el mail de acceso a la cuenta {}: {}", usuarioId, ar.edu.utn.frba.dds.donaciones.observabilidad.DatosSensibles.depurar(e.getMessage()));
         }
     }
 

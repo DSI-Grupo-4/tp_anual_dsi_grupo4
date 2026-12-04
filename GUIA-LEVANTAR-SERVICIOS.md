@@ -49,22 +49,22 @@ observabilidad y un supervisor. `donatrack.sh` (Linux/macOS) y `donatrack.ps1`
 desde un solo comando, sin tener que recordar en qué `docker-compose` vive cada
 uno ni con qué `.env`.
 
-Los 17 componentes están agrupados en cuatro categorías:
+Los 20 componentes están agrupados en cuatro categorías:
 
 | Categoría | Qué incluye |
 | --- | --- |
 | `infra` | `mysql`, `mongo`, `rabbitmq`, `mailpit`, `adminer`, `n8n`, `keycloak` |
-| `obs` | `prometheus`, `alertmanager`, `blackbox`, `grafana` |
+| `obs` | `prometheus`, `alertmanager`, `blackbox`, `loki`, `tempo`, `alloy`, `grafana` |
 | `core` | `donaciones`, `incentivos`, `notificaciones`, `logistica`, `web` |
 | `super` | `supervisor` |
 
 Se puede nombrar una categoría entera, componentes sueltos, o nada (que es todo):
 
 ```bash
-./donatrack.sh up                  # los 17, en orden de dependencias
+./donatrack.sh up                  # los 20, en orden de dependencias
 ./donatrack.sh up core             # los cinco servicios
 ./donatrack.sh up grafana mysql    # componentes sueltos
-./donatrack.sh status              # estado de los 17
+./donatrack.sh status              # estado de los 20
 ./donatrack.sh logs grafana        # sigue el log, sea contenedor o proceso
 ./donatrack.sh listar              # qué objetivos acepta
 ```

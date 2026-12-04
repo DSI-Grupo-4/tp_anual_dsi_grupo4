@@ -4,6 +4,8 @@ import ar.edu.utn.frba.dds.web.client.donaciones.PortalDonanteApi.DonacionDelDon
 import ar.edu.utn.frba.dds.web.client.donaciones.PortalDonanteClient;
 import ar.edu.utn.frba.dds.web.donante.DonanteActual;
 import ar.edu.utn.frba.dds.web.error.BackendException;
+import ar.edu.utn.frba.dds.web.error.DemasiadasSolicitudesException;
+import org.springframework.http.HttpHeaders;
 import ar.edu.utn.frba.dds.web.logistica.MarcadoresSeguimiento;
 import ar.edu.utn.frba.dds.web.mapa.Marcador;
 import java.util.List;
@@ -51,6 +53,8 @@ public class SeguimientoDonanteController extends PortalDonanteBase {
         model.addAttribute("logisticaNoDisponible", false); // La vista lo niega: no puede quedar null.
         try {
             model.addAttribute("marcadores", marcadoresDe(enTraslado));
+        } catch (DemasiadasSolicitudesException e) {
+            throw e; // La pagina HTML conserva el 429 mediante WebExceptionHandler.
         } catch (BackendException e) {
             // Sin Logística, la lista de donaciones se muestra igual, con un aviso en lugar del mapa.
             log.warn("Seguimiento del donante {} sin datos de Logística: {}", id, e.getMessage());
@@ -66,6 +70,12 @@ public class SeguimientoDonanteController extends PortalDonanteBase {
     public ResponseEntity<List<Marcador>> ubicaciones() {
         try {
             return ResponseEntity.ok(marcadoresDe(enTraslado(donanteActual.id())));
+        } catch (DemasiadasSolicitudesException e) {
+            var respuesta = ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS);
+            if (e.getReintentarEnSegundos() > 0) {
+                respuesta.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getReintentarEnSegundos()));
+            }
+            return respuesta.build();
         } catch (BackendException e) {
             log.debug("Refresco del mapa del donante sin datos: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();

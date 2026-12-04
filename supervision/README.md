@@ -17,7 +17,7 @@ Lo normal es no invocarlo a mano: el lanzador lo trata como un componente más.
 ```bash
 ./donatrack.sh up supervisor      # lo levanta en segundo plano
 ./donatrack.sh down supervisor    # lo baja, y con él los servicios que gobierna
-./donatrack.sh up                 # los 17 componentes, el supervisor al final
+./donatrack.sh up                 # los 20 componentes, el supervisor al final
 ```
 
 Igual se puede correr directo, que es lo que hace el lanzador por detrás. No hay

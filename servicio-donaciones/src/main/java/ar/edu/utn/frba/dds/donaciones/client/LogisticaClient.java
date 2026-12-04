@@ -17,13 +17,25 @@ public class LogisticaClient {
     private final RestClient restClient;
 
     public LogisticaClient(String nombre, String baseUrl) {
-        this(nombre, baseUrl, null);
+        this(nombre, baseUrl, null, null);
     }
 
     /** credenciales: token de servicio; null para proveedores externos, que no deben recibirlo. */
     public LogisticaClient(String nombre, String baseUrl, ClientHttpRequestInterceptor credenciales) {
+        this(nombre, baseUrl, credenciales, null);
+    }
+
+    /**
+     * observaciones: sin él, RestClient.builder() crea un cliente que no genera spans ni manda el
+     * encabezado traceparent, y la llamada a Logística aparecería como una traza aparte.
+     */
+    public LogisticaClient(String nombre, String baseUrl, ClientHttpRequestInterceptor credenciales,
+                           io.micrometer.observation.ObservationRegistry observaciones) {
         this.nombre = nombre;
         RestClient.Builder builder = RestClient.builder().baseUrl(baseUrl);
+        if (observaciones != null) {
+            builder.observationRegistry(observaciones);
+        }
         if (credenciales != null) {
             builder.requestInterceptor(credenciales);
         }

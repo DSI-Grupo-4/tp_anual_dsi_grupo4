@@ -17,6 +17,9 @@
     </div>
     <p class="texto-chico texto-secundario" th:if="${servicio != null}"
        th:text="'Servicio afectado: ' + ${servicio}">Servicio afectado</p>
+    <!-- Código de la traza (Entrega 7): con él se encuentra en Grafana qué servicio falló. -->
+    <p class="texto-chico texto-secundario" th:if="${@trazaActual.id() != null}"
+       th:text="#{error.codigo-seguimiento(${@trazaActual.id()})}">Código de seguimiento: abc123</p>
     <div class="fila">
       <a class="boton boton--primario" th:href="@{/}" th:text="#{error.volver-inicio}">Volver al inicio</a>
       <!-- href vacío = recargar la misma dirección -->

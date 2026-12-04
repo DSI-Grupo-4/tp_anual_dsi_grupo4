@@ -19,3 +19,6 @@ services:
       # URL pública del servicio, usada para armar los links de seguimiento.
       - key: LOGISTICA_PUBLIC_BASE_URL
         value: https://tp-anual-dsi-grupo4-1.onrender.com
+      # En Render no hay Tempo: sin esto el servicio intentaría exportar trazas a localhost:4318.
+      - key: TRACING_HABILITADO
+        value: "false"

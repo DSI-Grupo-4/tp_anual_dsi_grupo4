@@ -3,16 +3,22 @@
 # infraestructura de la aplicacion.
 #
 # Todos los puertos se publican SOLO en 127.0.0.1. Son interfaces de
-# administracion sin autenticacion propia (Prometheus y Alertmanager no piden
-# usuario), asi que en un servidor con IP publica exponerlas en 0.0.0.0 las deja
-# abiertas a internet. Para llegar desde afuera va un proxy inverso adelante.
+# administracion sin autenticacion propia (Prometheus, Alertmanager, Loki y
+# Tempo no piden usuario), asi que en un servidor con IP publica exponerlas en
+# 0.0.0.0 las deja abiertas a internet. Para llegar desde afuera va un proxy
+# inverso adelante.
 #
-# Los secretos (token del raspado, clave de Grafana) los genera ./preparar.sh en
-# .runtime/ y quedan fuera de Git.
+# Los secretos (token del raspado, clave de Grafana) y el directorio de logs que
+# lee Alloy los prepara ./preparar.sh en .runtime/, que queda fuera de Git.
+#
+# Las tres senales estan cubiertas: Prometheus guarda las metricas, Loki los
+# logs y Tempo las trazas; Alertmanager avisa y blackbox-exporter sondea las
+# rutas de salud.
 #
 # Importante: estos contenedores tienen politica de reinicio, pero eso solo los
-# cubre a ellos. Los servicios Java corren como procesos del equipo y su
-# supervision es un mecanismo aparte, en supervision/.
+# cubre a ellos, y no reacciona a un contenedor que queda unhealthy sin morir.
+# Los servicios Java corren como procesos del equipo y su supervision es un
+# mecanismo aparte, en supervision/.
 name: donatrack-observabilidad
 
 services:
@@ -80,6 +86,57 @@ services:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
+  # --- Logs y trazas ---
+  # Loki guarda los logs, Tempo las trazas y Alloy lee los archivos JSON que los
+  # servicios escriben en .runtime/logs y los manda a Loki. Los servicios Java
+  # mandan sus trazas directo a Tempo por OTLP/HTTP (localhost:4318).
+  # Loki y Tempo corren como root solo para poder escribir en sus volumenes con
+  # nombre.
+  loki:
+    image: grafana/loki:3.4.2
+    container_name: donatrack-loki
+    user: "0:0"
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:2.7.2
+    container_name: donatrack-tempo
+    user: "0:0"
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    ports:
+      - "127.0.0.1:4318:4318"   # OTLP/HTTP: lo usan los servicios Java
+      - "127.0.0.1:4317:4317"   # OTLP/gRPC
+      - "127.0.0.1:3200:3200"   # API de consulta
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.7.5
+    container_name: donatrack-alloy
+    user: "0:0"
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./.runtime/logs:/var/log/donatrack:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:12.1.1
     container_name: donatrack-grafana
@@ -100,9 +157,14 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
+      - loki
+      - tempo
     restart: unless-stopped
 
 volumes:
   prometheus-data:
   alertmanager-data:
   grafana-data:
+  loki-data:
+  tempo-data:
+  alloy-data:

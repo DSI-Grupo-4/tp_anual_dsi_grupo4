@@ -118,4 +118,32 @@ class SeguimientoDonanteWebTest {
         mvc.perform(get("/donante/seguimiento").with(SesionDePrueba.conRol("DONANTE")))
                 .andExpect(content().string(not(containsString("href=\"/donante/incentivos\""))));
     }
+
+    @Test
+    void elRefrescoConservaEl429YRetryAfterDelBackend() throws Exception {
+        when(donaciones.camiones(1)).thenThrow(new ar.edu.utn.frba.dds.web.error.DemasiadasSolicitudesException(
+                ServicioBackend.DONACIONES, "Esperar 20 segundos", 20));
+        mvc.perform(get("/donante/seguimiento/ubicaciones.json").with(SesionDePrueba.conRol("DONANTE")))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After", "20"));
+    }
+
+    @Test
+    void un429SinTiempoNoInventaRetryAfter() throws Exception {
+        when(donaciones.donaciones(eq(1L), anyMap())).thenThrow(new ar.edu.utn.frba.dds.web.error.DemasiadasSolicitudesException(
+                ServicioBackend.DONACIONES, "Demasiadas solicitudes", 0));
+        mvc.perform(get("/donante/seguimiento/ubicaciones.json").with(SesionDePrueba.conRol("DONANTE")))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Retry-After"));
+    }
+
+    @Test
+    void laPaginaDeSeguimientoConservaEl429DelBackend() throws Exception {
+        when(donaciones.camiones(1)).thenThrow(new ar.edu.utn.frba.dds.web.error.DemasiadasSolicitudesException(
+                ServicioBackend.DONACIONES, "Esperar 20 segundos", 20));
+        mvc.perform(get("/donante/seguimiento").with(SesionDePrueba.conRol("DONANTE")))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(content().string(containsString("20 segundos")))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Retry-After", "20"));
+    }
 }

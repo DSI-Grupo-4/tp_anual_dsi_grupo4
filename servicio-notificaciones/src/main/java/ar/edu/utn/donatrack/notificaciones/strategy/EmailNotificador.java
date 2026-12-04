@@ -1,6 +1,7 @@
 package ar.edu.utn.donatrack.notificaciones.strategy;
 
 import ar.edu.utn.donatrack.notificaciones.model.Notificacion;
+import ar.edu.utn.donatrack.notificaciones.observabilidad.DatosSensibles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +38,8 @@ public class EmailNotificador implements Notificador {
 
         // Si el servidor no responde, lanza MailException y el servicio marca la notificación como FALLIDA
         mailSender.send(mail);
-        logger.info("Email enviado a {} ({})", notificacion.getContacto(), notificacion.getTipoEvento());
+        // En los logs no van emails completos: ver DatosSensibles.
+        logger.info("Email enviado a {} ({})", DatosSensibles.contacto(notificacion.getContacto()), notificacion.getTipoEvento());
     }
 
     // "ENTREGA_CONFIRMADA" -> "DonaTrack - Entrega confirmada"

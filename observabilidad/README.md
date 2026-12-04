@@ -1,9 +1,13 @@
 # Observabilidad — metricas, sondas, alertas y tableros
 
-Stack de monitoreo de DonaTrack: Prometheus, Alertmanager, Grafana y un
-sondeador de salud. Vive en su propio proyecto Compose
+Stack de monitoreo de DonaTrack: Prometheus para las metricas, Loki para los
+logs, Tempo para las trazas, Alertmanager para los avisos, un sondeador de salud
+y Grafana adelante. Vive en su propio proyecto Compose
 (`donatrack-observabilidad`), separado de `docker-compose.integration.yml`, para
 poder levantarlo y bajarlo sin tocar la infraestructura de la aplicacion.
+
+Las tres senales estan cubiertas. Logs y trazas tienen su propia guia en
+[LOGS-Y-TRAZAS.md](LOGS-Y-TRAZAS.md).
 
 Los cinco servicios exponen metricas con Actuator/Micrometer. Nada de esto cambia
 el modelo de dominio, y los servicios arrancan igual con el stack apagado.
@@ -49,6 +53,14 @@ docker compose down -v    # ademas borra las series y los tableros guardados
 | Alertmanager | http://localhost:9093 | sin autenticacion |
 | Grafana | http://localhost:3000 | `admin`, clave en `.runtime/grafana-password` |
 | Sondeador de salud | http://localhost:9115 | sin autenticacion |
+| Loki | http://localhost:3100 | sin autenticacion |
+| Tempo | http://localhost:3200 | sin autenticacion |
+
+Levantar `grafana` arrastra Prometheus, Loki y Tempo, que son sus fuentes de
+datos; `alloy` arrastra Loki. Levantar un componente no apaga los que ya estan
+arriba, y los contenedores quedan en segundo plano: no se detienen al cerrar la
+terminal. Los servicios Java individuales no cambian de comportamiento, por
+ejemplo `run-servicio web` no levanta observabilidad por su cuenta.
 
 **Los cuatro publican sus puertos solo en `127.0.0.1`.** Prometheus y
 Alertmanager no tienen autenticacion propia, asi que en un servidor con IP
@@ -418,10 +430,10 @@ mvn test
 La primera comprueba autorización, exportación Prometheus, etiquetas, salud y preservación del resultado/excepción al medir operaciones. La segunda es la regresión completa del repositorio y puede requerir Docker para Testcontainers.
 ## Integración con el resto del equipo
 
-- **Persona 2:** sumar Loki/Tempo y recolectores en este Compose, provisionar
-  nuevos datasources con UID propio y nuevos dashboards. Reutilizar
-  `application`/`environment`; incorporar correlación sin convertir IDs de trazas
-  o de usuarios en etiquetas de métricas.
+- **Persona 2:** hecho. Logs centralizados (Loki + Alloy) y trazas distribuidas
+  (Tempo); ver [LOGS-Y-TRAZAS.md](LOGS-Y-TRAZAS.md) y el tablero
+  `donatrack-logs-trazas`. Reutilizan `application`/`environment`, y los IDs de
+  trazas y de usuarios no se usan como etiquetas de metricas.
 - **Persona 3:** hecho. Las sondas de salud, las reglas de alerta, Alertmanager,
   el tablero de incidentes y el supervisor de procesos están en este directorio y
   en `supervision/`.

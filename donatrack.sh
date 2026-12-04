@@ -17,7 +17,7 @@
 #   ./donatrack.sh up grafana mysql      componentes sueltos
 #   ./donatrack.sh down donaciones       baja a proposito: NO lo recupera nadie
 #   ./donatrack.sh probar donaciones     lo tira y mide si el supervisor lo levanta
-#   ./donatrack.sh status                estado de los 17 componentes
+#   ./donatrack.sh status                estado de los 20 componentes
 #   ./donatrack.sh logs grafana          sigue el log
 #   ./donatrack.sh listar                que objetivos acepta
 #
@@ -59,7 +59,10 @@ CATALOGO=(
   "prometheus|obs|compose-obs|9090|"
   "alertmanager|obs|compose-obs|9093|"
   "blackbox|obs|compose-obs|9115|"
-  "grafana|obs|compose-obs|3000|prometheus"
+  "loki|obs|compose-obs|3100|"
+  "tempo|obs|compose-obs|3200|"
+  "alloy|obs|compose-obs||loki"
+  "grafana|obs|compose-obs|3000|prometheus loki tempo"
   "donaciones|core|java|8080|mysql rabbitmq"
   "incentivos|core|java|8081|mysql rabbitmq"
   "notificaciones|core|java|8082|mysql rabbitmq mailpit"
@@ -71,7 +74,7 @@ CATALOGO=(
 # El orden de arranque: infra, observabilidad, core, supervisor. Dentro de core,
 # web al final porque consume las APIs de los otros cuatro.
 ORDEN_UP=(mysql mongo rabbitmq mailpit adminer n8n keycloak
-          prometheus alertmanager blackbox grafana
+          prometheus alertmanager blackbox loki tempo alloy grafana
           donaciones incentivos notificaciones logistica web
           supervisor)
 

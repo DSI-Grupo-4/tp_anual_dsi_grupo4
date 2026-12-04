@@ -140,7 +140,7 @@ if (-not (Test-Path -LiteralPath $credentialsEnv)) {
     New-Item -ItemType File -Path $credentialsEnv -Force | Out-Null
 }
 
-Write-Host 'Levantando Prometheus y Grafana...'
+Write-Host 'Levantando Prometheus, Loki, Tempo, Alloy y Grafana...'
 & (Join-Path $repoRoot 'run-servicio.ps1') observabilidad
 
 Write-Host "Levantando infraestructura (RabbitMQ, MySQL, Mongo, Adminer, n8n y Mailpit)..."
@@ -183,6 +183,7 @@ foreach ($file in $environmentFiles) {
 }
 [void]$managedKeys.Add("KEYCLOAK_CLIENT_SECRET")
 [void]$managedKeys.Add("SEGURIDAD_HABILITADA")
+[void]$managedKeys.Add("DONATRACK_LOG_FILE")
 $baselineEnvironment = @{}
 foreach ($key in $managedKeys) {
     $baselineEnvironment[$key] = [System.Environment]::GetEnvironmentVariable($key, "Process")
@@ -237,6 +238,10 @@ foreach ($service in $services) {
         [System.Environment]::SetEnvironmentVariable("KEYCLOAK_CLIENT_SECRET", $null, "Process")
     }
 
+    # Logs JSON para Loki (Entrega 7, persona 2): el archivo lo lee Alloy desde observabilidad/.runtime/logs.
+    New-Item -ItemType Directory -Force (Join-Path $repoRoot "observabilidad\.runtime\logs") | Out-Null
+    [System.Environment]::SetEnvironmentVariable("DONATRACK_LOG_FILE", (Join-Path $repoRoot ("observabilidad\.runtime\logs\" + $service.Module + ".log")), "Process")
+
     $pomPath = Join-Path $repoRoot ($service.Module + "\pom.xml")
     $stdoutPath = Join-Path $runDirectory ($service.Name + ".out.log")
     $stderrPath = Join-Path $runDirectory ($service.Name + ".err.log")
@@ -271,5 +276,5 @@ Write-Host ("Logs disponibles en " + $runDirectory)
 Write-Host "n8n: http://localhost:5678  |  RabbitMQ: http://localhost:15672  |  Adminer: http://localhost:8090  |  Mailpit: http://localhost:8025"
 Write-Host "Para detener los servicios: .\stop-servicios.ps1"
 
-Write-Host 'Prometheus: http://localhost:9090  |  Grafana: http://localhost:3000'
+Write-Host 'Prometheus: http://localhost:9090  |  Grafana: http://localhost:3000 (dashboard: Logs y trazas)'
 Write-Host 'Para detener observabilidad: docker compose -f observabilidad/docker-compose.yml down'

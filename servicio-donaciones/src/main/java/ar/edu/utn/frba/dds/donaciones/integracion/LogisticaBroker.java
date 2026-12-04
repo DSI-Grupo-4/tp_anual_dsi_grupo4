@@ -33,12 +33,14 @@ public class LogisticaBroker {
             @Value("${logistica.proveedores.propia-url:http://localhost:8083}") String propiaUrl,
             @Value("${logistica.proveedores.alternativa-url:}") String alternativaUrl,
             @Value("${logistica.broker.estrategia:ROUND_ROBIN}") String estrategia,
-            ar.edu.utn.frba.dds.donaciones.seguridad.TokenServicio tokenServicio) {
+            ar.edu.utn.frba.dds.donaciones.seguridad.TokenServicio tokenServicio,
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observaciones) {
+        io.micrometer.observation.ObservationRegistry registro = observaciones.getIfAvailable();
         List<LogisticaClient> configurados = new ArrayList<>();
         // Solo nuestro servicio de Logística recibe el token del realm; el proveedor alternativo es de otro equipo.
-        configurados.add(new LogisticaClient("PROPIA", propiaUrl, tokenServicio.interceptor()));
+        configurados.add(new LogisticaClient("PROPIA", propiaUrl, tokenServicio.interceptor(), registro));
         if (alternativaUrl != null && !alternativaUrl.isBlank()) {
-            configurados.add(new LogisticaClient("ALTERNATIVA", alternativaUrl));
+            configurados.add(new LogisticaClient("ALTERNATIVA", alternativaUrl, null, registro));
         }
         this.proveedores = List.copyOf(configurados);
         this.estrategia = EstrategiaSeleccion.valueOf(estrategia.toUpperCase(Locale.ROOT));

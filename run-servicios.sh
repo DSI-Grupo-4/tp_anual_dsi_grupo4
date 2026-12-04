@@ -141,6 +141,13 @@ prepare_service_env() {
     export SEGURIDAD_HABILITADA=false
     unset KEYCLOAK_CLIENT_SECRET
   fi
+
+  # Logs JSON que lee Alloy para mandarlos a Loki. Va aca y no en el arranque
+  # porque esta funcion es la unica fuente de verdad del entorno de un servicio:
+  # si estuviera solo en start_java_service, los servicios que levanta el
+  # supervisor no escribirian logs y Loki se quedaria vacio.
+  mkdir -p "$ROOT_DIR/observabilidad/.runtime/logs"
+  export DONATRACK_LOG_FILE="observabilidad/.runtime/logs/$name.log"
 }
 
 # Lee KEY=VALUE sin evaluar el contenido como código de shell. Acepta valores
@@ -365,6 +372,7 @@ up() {
   echo ""
   echo "Cliente web: http://localhost:${PORTS[servicio-web]}"
   echo "Prometheus: http://localhost:9090  |  Alertmanager: http://localhost:9093"
+  echo "Loki: http://localhost:3100  |  Tempo: http://localhost:3200"
   echo "Grafana: http://localhost:3000 (admin; clave en observabilidad/.runtime/grafana-password)"
 }
 
@@ -428,7 +436,7 @@ logs() {
     exit 1
   fi
   case "$name" in
-    grafana|prometheus|alertmanager|blackbox)
+    grafana|prometheus|alertmanager|blackbox|loki|tempo|alloy)
       docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" logs -f "$name"
       ;;
     n8n|mysql|rabbitmq|mongo|adminer|mailpit|keycloak)
