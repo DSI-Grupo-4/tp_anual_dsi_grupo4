@@ -23,6 +23,7 @@
 │   ├── entrega4-requerimientos.md
 │   └── entrega5-requerimientos.md
 ├── contrato-ubicacion-para-persona4.md
+├── decisiones.md
 ├── decisiones-persona5-borrador.md
 ├── decisiones-persona5-borrador-parte5.md
 ├── diagramas
@@ -103,6 +104,7 @@
 │   │   ├── reglas
 │   │   └── targets
 │   ├── RATE-LIMITING.md
+│   ├── README.md
 │   ├── tempo
 │   │   └── tempo.yaml
 │   ├── VALIDACION.md
@@ -113,6 +115,7 @@
 ├── PERSONA5-parte4.md
 ├── PERSONA5-parte5.md
 ├── pom.xml
+├── README.md
 ├── render.yaml
 ├── run-servicio.ps1
 ├── run-servicio.sh
@@ -164,7 +167,7 @@
     └── systemd
         └── donatrack-supervisor.service
 
-59 directories, 90 files
+59 directories, 93 files
 ```
 <!-- TREE_END -->
 
