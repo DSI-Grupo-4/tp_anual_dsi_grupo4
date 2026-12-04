@@ -24,7 +24,7 @@ El filtro (`LimiteSolicitudesFilter`, paquete `ratelimit` de cada módulo) se re
 - Sin fichas → 429. `Retry-After` indica cuántos segundos faltan para la próxima ficha.
 - Permite ráfagas cortas (abrir varias pestañas) y limita el promedio sostenido. A diferencia de una ventana fija, no permite el doble de solicitudes justo en el cambio de minuto.
 
-Los baldes viven en memoria (`ConcurrentHashMap`). Cada 1.000 solicitudes se descartan los baldes llenos, porque un balde lleno equivale a uno nuevo; así la memoria no crece sin fin.
+Los baldes viven en memoria (`ConcurrentHashMap`). Crear/consumir y comprobar/eliminar se coordinan mediante operaciones atómicas por clave (`compute` / `computeIfPresent`), para que la limpieza no restituya cupo consumido por una solicitud concurrente. Cada 1.000 solicitudes se descartan los baldes llenos, porque un balde lleno equivale a uno nuevo; así la memoria no crece sin fin.
 
 ## Quién es el solicitante
 
@@ -114,7 +114,7 @@ El contador está en memoria, así que **el límite es por instancia, no global*
 Automatizada (`LimiteSolicitudesFilterTest` en cada módulo, con reloj falso, sin esperar):
 
 ```bash
-mvn -Dtest=LimiteSolicitudesFilterTest,ManejoErroresApiTest,PaginasErrorWebTest -Dsurefire.failIfNoSpecifiedTests=false test
+mvn -Dtest=LimitadorSolicitudesTest,LimiteSolicitudesFilterTest,SeguimientoDonanteWebTest,ManejoErroresApiTest,PaginasErrorWebTest -Dsurefire.failIfNoSpecifiedTests=false test
 ```
 
 Cubre:
@@ -126,6 +126,8 @@ Cubre:
 - Los anónimos se identifican por IP.
 - Las cuentas de servicio usan su propio cupo.
 - Actuator no se limita.
+- Limpieza y consumo concurrentes conservan el cupo en los cinco servicios.
+- El seguimiento del donante conserva el 429 y `Retry-After`, tanto en la página como en el refresco del mapa; los errores de disponibilidad siguen devolviendo 503.
 
 En la suite completa (`mvn test`), el pom raíz apaga el filtro (`donatrack.rate-limit.habilitado=false` en surefire). Los tests de Spring comparten el contexto y piden todo desde la misma IP, así que con el filtro prendido la suite entera compartiría un único cupo.
 

@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 
 /**
@@ -38,9 +39,16 @@ final class LimitadorSolicitudes {
         if (solicitudes.incrementAndGet() % LIMPIAR_CADA == 0) {
             limpiar(ahora);
         }
-        BaldeDeTokens balde = baldes.computeIfAbsent(clave,
-                k -> new BaldeDeTokens(capacidad, periodo.toNanos(), ahora));
-        return balde.consumir(ahora);
+        var resultado = new AtomicReference<BaldeDeTokens.Consumo>();
+        // Crear y consumir bajo el mismo bloqueo por clave que usa la limpieza.
+        baldes.compute(clave, (k, existente) -> {
+            long instante = reloj.getAsLong();
+            BaldeDeTokens balde = existente == null
+                    ? new BaldeDeTokens(capacidad, periodo.toNanos(), instante) : existente;
+            resultado.set(balde.consumir(instante));
+            return balde;
+        });
+        return resultado.get();
     }
 
     int baldesActivos() {
@@ -48,6 +56,9 @@ final class LimitadorSolicitudes {
     }
 
     void limpiar(long ahora) {
-        baldes.entrySet().removeIf(e -> e.getValue().estaLleno(ahora));
+        // La comprobacion y la eliminacion deben ser atomicas respecto del consumo.
+        for (String clave : baldes.keySet()) {
+            baldes.computeIfPresent(clave, (k, balde) -> balde.estaLleno(ahora) ? null : balde);
+        }
     }
 }
