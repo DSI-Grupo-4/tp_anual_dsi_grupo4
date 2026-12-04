@@ -199,3 +199,52 @@ curl -X POST http://localhost:5678/webhook/events/insignia-otorgada \
     "imagenUrl": "https://static.vecteezy.com/system/resources/previews/011/964/284/non_2x/badge-correct-mark-icon-vector.jpg",
     "fechaObtencion": "2026-07-03"
   }'
+
+GraphQL (/graphql)
+
+Un único endpoint POST para consultas de lectura, pensado para armar filtros sobre la marcha y
+pedir solo los campos que se van a usar. El esquema está en
+servicio-donaciones/src/main/resources/graphql/donaciones.graphqls.
+
+Para explorarlo hay interfaz propia en http://localhost:8080/graphiql (la página se sirve abierta;
+el POST sigue pidiendo rol). Se apaga con GRAPHIQL_ENABLED=false sin afectar al endpoint.
+
+Ojo: esa página baja su JavaScript de esm.sh, así que necesita internet. Sin conexión no carga, y
+las consultas hay que hacerlas con los curl de abajo, que no dependen de nada externo.
+
+Tres consultas:
+  donaciones(estado, categoria, subcategoria, page, size)        -> solo ADMIN
+  misDonaciones(estado, categoria, subcategoria, page, size)     -> solo DONANTE
+  entidadesBeneficiarias(q, activa, page, size)                  -> solo ADMIN
+
+Todos los filtros son opcionales y se combinan con AND. page arranca en 0, size va de 1 a 100
+(por defecto 20); fuera de ese rango la respuesta es un error BAD_REQUEST, igual que el 400 del REST.
+misDonaciones no recibe ningún id: el donante sale del claim donante_id del token.
+
+# Filtros dinámicos: solo los que se manden entran en la consulta
+curl -X POST http://localhost:8080/graphql -H "Content-Type: application/json" -d '{
+  "query": "{ donaciones(estado: EN_DEPOSITO, categoria: ALIMENTOS, size: 5) { totalElements content { id descripcionItem } } }"
+}'
+
+# Selección de campos: la misma consulta pidiendo menos datos devuelve menos datos
+curl -X POST http://localhost:8080/graphql -H "Content-Type: application/json" -d '{
+  "query": "{ donaciones { totalElements } }"
+}'
+
+# Datos anidados en una sola ida: las necesidades de todas las entidades de la página se
+# resuelven con una consulta, no una por entidad, y solo si se pide el campo necesidades.
+curl -X POST http://localhost:8080/graphql -H "Content-Type: application/json" -d '{
+  "query": "{ entidadesBeneficiarias(activa: true, size: 10) { content { id personaJuridica { razonSocial } necesidades { descripcion cantidadRequerida unidadMedida } } } }"
+}'
+
+# Las donaciones del donante del token (no lleva id)
+curl -X POST http://localhost:8080/graphql -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" -d '{
+  "query": "{ misDonaciones(size: 10) { totalElements content { id estadoActual } } }"
+}'
+
+Con la seguridad habilitada (SEGURIDAD_HABILITADA=true) hace falta token: sin token da 401, un rol
+que no sea ADMIN ni DONANTE da 403, y un rol que pasa el filtro pero no corresponde a la consulta
+devuelve 200 con un error de classification FORBIDDEN en el cuerpo (GraphQL no usa el código HTTP
+para eso). Con la seguridad deshabilitada, que es el default de desarrollo, queda abierto como el
+resto de la API, salvo misDonaciones, que sin token no sabe de quién son.

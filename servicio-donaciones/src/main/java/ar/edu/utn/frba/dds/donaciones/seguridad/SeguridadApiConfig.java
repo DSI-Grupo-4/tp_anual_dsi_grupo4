@@ -64,6 +64,14 @@ public class SeguridadApiConfig {
                         "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**",
                         "/api/publico/**").permitAll()
                 .requestMatchers("/api/administracion/**").hasRole(ADMIN)
+                // La UI de GraphiQL es una página estática sin datos: se sirve abierta, igual que
+                // Swagger. El token se pega a mano en su pestaña Headers; lo que queda protegido es
+                // el POST de abajo. Sin esto caería en el anyRequest y el navegador, que no manda
+                // token, no podría ni cargarla.
+                .requestMatchers(HttpMethod.GET, "/graphiql", "/graphiql/**").permitAll()
+                // GraphQL expone un solo endpoint, así que acá pasan ADMIN y DONANTE y cada consulta de
+                // DonacionesGraphqlController exige su propio rol (donaciones y entidades: ADMIN; misDonaciones: DONANTE).
+                .requestMatchers(HttpMethod.POST, "/graphql").hasAnyRole(ADMIN, DONANTE)
                 .requestMatchers(HttpMethod.POST, "/api/cuentas/vincular").authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/cuentas/registro/donante", "/api/cuentas/registro/donante-juridico",
                         "/api/cuentas/registro/entidad").authenticated()
