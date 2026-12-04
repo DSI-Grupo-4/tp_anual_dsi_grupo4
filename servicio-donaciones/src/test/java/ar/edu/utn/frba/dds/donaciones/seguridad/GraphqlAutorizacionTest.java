@@ -2,13 +2,12 @@ package ar.edu.utn.frba.dds.donaciones.seguridad;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ar.edu.utn.frba.dds.donaciones.controller.DonacionesGraphqlController;
@@ -34,7 +33,9 @@ import org.springframework.test.web.servlet.MockMvc;
  * pasar solo a ADMIN y DONANTE (sin token 401, otros roles 403); qué consulta puede ejecutar cada
  * uno lo decide el resolver y se prueba en DonacionesGraphqlControllerTest.
  * Los datos de la respuesta también se prueban ahí, sin HTTP; acá, cuando la seguridad deja pasar,
- * GraphQL arranca la respuesta asincrónica (asyncStarted).
+ * se controla que la respuesta llegue con 200 y que el cuerpo distinga la consulta permitida de la
+ * rechazada por rol. Ojo: sobre MockMvc esta ejecución termina de forma sincrónica, así que no hay
+ * respuesta asincrónica que esperar (asyncStarted nunca se cumple) y el verify no necesita timeout.
  */
 @WebMvcTest(controllers = DonacionesGraphqlController.class, properties = "donatrack.seguridad.habilitada=true")
 @Import(SeguridadApiConfig.class)
@@ -73,7 +74,9 @@ class GraphqlAutorizacionTest {
     void unDonantePasaElFiltroPeroNoPuedeEjecutarUnaConsultaDeAdmin() throws Exception {
         mvc.perform(post("/graphql").contentType(MediaType.APPLICATION_JSON).content(CONSULTA)
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_DONANTE"))))
-                .andExpect(request().asyncStarted());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors[0].extensions.classification").value("FORBIDDEN"))
+                .andExpect(jsonPath("$.errors[0].message").value("Esta consulta es solo para administradores"));
 
         verifyNoInteractions(consultas);
     }
@@ -87,9 +90,11 @@ class GraphqlAutorizacionTest {
                         .content("{\"query\":\"{ misDonaciones { totalElements } }\"}")
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_DONANTE"))
                                 .jwt(token -> token.claim("donante_id", 3))))
-                .andExpect(request().asyncStarted());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors").doesNotExist())
+                .andExpect(jsonPath("$.data.misDonaciones.totalElements").value(0));
 
-        verify(consultas, timeout(2000)).donaciones("", null, null, null, 3L, null, 0, 20);
+        verify(consultas).donaciones("", null, null, null, 3L, null, 0, 20);
     }
 
     @Test
@@ -117,8 +122,10 @@ class GraphqlAutorizacionTest {
 
         mvc.perform(post("/graphql").contentType(MediaType.APPLICATION_JSON).content(CONSULTA)
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
-                .andExpect(request().asyncStarted());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors").doesNotExist())
+                .andExpect(jsonPath("$.data.donaciones.totalElements").value(0));
 
-        verify(consultas, timeout(2000)).donaciones("", null, null, null, null, null, 0, 20);
+        verify(consultas).donaciones("", null, null, null, null, null, 0, 20);
     }
 }
