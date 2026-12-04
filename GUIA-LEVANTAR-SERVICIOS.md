@@ -31,11 +31,121 @@ o usar una ventana privada. Los tokens no se conservan deliberadamente al recarg
 - Docker Desktop corriendo (para RabbitMQ, MySQL, Mongo, Adminer, n8n, Mailpit y Keycloak cuando existe `keycloak/.env`).
 - Puertos 8080, 8081, 8082, 8083 (servicios), 8085 (cliente web), 3306 (MySQL), 5672/15672 (RabbitMQ), 8090 (Adminer), 5678 (n8n), 1025/8025 (Mailpit) y 8180 (Keycloak) libres.
 
+A partir de la observabilidad se suman los puertos 9090 (Prometheus), 9093
+(Alertmanager), 9115 (blackbox-exporter) y 3000 (Grafana), publicados solo en
+`127.0.0.1`.
+
 Ejecutar los comandos desde la raíz del repositorio:
 
 ```powershell
 cd "A:\Diseño\tp_anual_dsi_grupo4"
 ```
+
+## Lanzador único: `donatrack`
+
+El sistema ya no son solo los cinco servicios: hay infraestructura, un stack de
+observabilidad y un supervisor. `donatrack.sh` (Linux/macOS) y `donatrack.ps1`
+(Windows) levantan, bajan, revisan y prueban **cualquiera** de esos componentes
+desde un solo comando, sin tener que recordar en qué `docker-compose` vive cada
+uno ni con qué `.env`.
+
+Los 17 componentes están agrupados en cuatro categorías:
+
+| Categoría | Qué incluye |
+| --- | --- |
+| `infra` | `mysql`, `mongo`, `rabbitmq`, `mailpit`, `adminer`, `n8n`, `keycloak` |
+| `obs` | `prometheus`, `alertmanager`, `blackbox`, `grafana` |
+| `core` | `donaciones`, `incentivos`, `notificaciones`, `logistica`, `web` |
+| `super` | `supervisor` |
+
+Se puede nombrar una categoría entera, componentes sueltos, o nada (que es todo):
+
+```bash
+./donatrack.sh up                  # los 17, en orden de dependencias
+./donatrack.sh up core             # los cinco servicios
+./donatrack.sh up grafana mysql    # componentes sueltos
+./donatrack.sh status              # estado de los 17
+./donatrack.sh logs grafana        # sigue el log, sea contenedor o proceso
+./donatrack.sh listar              # qué objetivos acepta
+```
+
+```powershell
+.\donatrack.ps1 up
+.\donatrack.ps1 up core
+.\donatrack.ps1 status
+```
+
+Las dos versiones comparten el catálogo, las categorías, el orden de arranque y
+el significado de cada acción, así que un integrante en Windows y otro en Linux
+corren los mismos comandos.
+
+### Lo que hace solo
+
+- **Resuelve dependencias.** `up donaciones` levanta MySQL y RabbitMQ si faltan,
+  y lo dice. Un servicio contra una base caída arranca igual pero queda
+  degradado, y eso cuesta más de diagnosticar que de evitar.
+- **Compila una sola vez** si falta algún `.jar`, no una vez por servicio.
+- **Espera a que el servicio *atienda*,** no a que tenga proceso: Spring Boot
+  tarda decenas de segundos en escuchar, y un `up` que vuelve enseguida
+  diciendo "listo" sobre un servicio que todavía no responde no sirve.
+- **Baja en orden inverso al de arranque,** porque bajar una base con los
+  servicios arriba los deja degradados en lugar de detenidos.
+- **Genera los secretos de observabilidad** la primera vez (`preparar.sh`/`.ps1`),
+  conservando los que ya existan.
+
+### `down` y `probar` son opuestos, y por eso son dos acciones
+
+Con el supervisor corriendo, "apagar un servicio" es ambiguo: puede querer decir
+*que se quede abajo* o *ver si se recupera*. Son intenciones contrarias, así que
+tienen verbos distintos.
+
+`down` es deliberado. Deja una marca en `.pids/servicio-<nombre>.detenido` que el
+supervisor respeta: lo baja y **no** lo vuelve a levantar. `status` lo muestra
+como `[DETENIDO]`, distinto de `[abajo]`, que es una caída no querida.
+
+```bash
+./donatrack.sh down incentivos     # queda abajo hasta que se lo levante
+./donatrack.sh up incentivos       # borra la marca; el supervisor lo arranca
+```
+
+`probar` es lo contrario: mata el proceso **sin** marcarlo, que es justamente lo
+que autoriza al supervisor a recuperarlo, y después mide cuánto tardó.
+
+```bash
+$ ./donatrack.sh probar donaciones
+==> Tirando servicio-donaciones (PID 2553601) a la fuerza, sin marcarlo.
+    El supervisor deberia detectarlo y levantarlo solo.
+    esperando......
+
+    RECUPERADO en 31s (liveness responde).
+
+    Lo que hizo el supervisor:
+      servicio-donaciones  el proceso no esta vivo. Reinicia en 15s
+      servicio-donaciones  iniciado con PID 2553754 en el puerto 8080 (arranque 1/3 de la ventana)
+```
+
+### Lo que no se puede probar así
+
+Simular la caída de un **contenedor** no se hace con `docker kill` ni
+`docker stop`: Docker los toma como parada manual y eso desactiva la política de
+reinicio, es decir, evita lo que se quería probar en lugar de probarlo. Lo único
+que Docker lee como caída real es que el proceso principal muera visto desde
+afuera del contenedor.
+
+- En Linux eso se puede hacer, pero el proceso es de `root`, así que hay que
+  pedirlo explícitamente: `./donatrack.sh probar mysql --con-sudo`. Sin la
+  opción, el script imprime el comando exacto en lugar de escalar privilegios
+  por su cuenta.
+- En Windows no se puede desde el script: el proceso vive dentro de la máquina
+  virtual de Docker Desktop. `donatrack.ps1 probar` lo dice y sugiere lo que sí
+  se puede probar ahí.
+
+### Relación con los lanzadores anteriores
+
+`run-servicios`, `stop-servicios` y `run-servicio` siguen funcionando y no se
+tocaron. Conviven con el supervisor: si lo detectan corriendo, le ceden el
+gobierno de los procesos en lugar de pelearle el mismo PID. La intención es que
+`donatrack` los reemplace más adelante.
 
 ## Levantar un único servicio (Windows y Linux)
 

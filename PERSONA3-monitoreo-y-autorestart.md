@@ -190,7 +190,10 @@ lanzador hace cosas que hay que reproducir exactamente:
 ## Verificación
 
 Cubre la prueba de aceptación de esta parte. Los comandos y los resultados
-medidos están en [`supervision/README.md`](supervision/README.md).
+medidos están en [`supervision/README.md`](supervision/README.md); las pruebas
+10 y 11 se corren con el lanzador único (`donatrack.sh` / `donatrack.ps1`), que
+distingue una parada deliberada de una caída real. Ver
+[`GUIA-LEVANTAR-SERVICIOS.md`](GUIA-LEVANTAR-SERVICIOS.md#lanzador-único-donatrack).
 
 1. **Proceso muerto.** `kill -9` a un servicio; el supervisor lo reinicia tras la
    espera. → `el proceso no esta vivo. Reinicia en 15s`, PID nuevo 20s después,
@@ -222,6 +225,16 @@ medidos están en [`supervision/README.md`](supervision/README.md).
    el siguiente `unhealthy`, `agoto el tope de 1 reinicios en 120s y NO se
    reinicia automaticamente`. → El contenedor queda vivo, `unhealthy` y con el
    mismo `StartedAt`.
+10. **Parada deliberada de un solo servicio.** `./donatrack.sh down incentivos`
+    escribe la marca; el supervisor lo baja y lo deja abajo. Esperado: no se
+    repone, y se distingue de una caída. → `detenido a proposito. No se
+    reinicia hasta que se lo levante` sostenido durante 45s, `status` en
+    `[DETENIDO]`; `./donatrack.sh up incentivos` borra la marca y el supervisor
+    lo arranca (`servicio-incentivos arriba y atendiendo (PID 2570175)`).
+11. **Recuperación medida.** `./donatrack.sh probar donaciones` mata el proceso
+    sin marcarlo. → `el proceso no esta vivo. Reinicia en 15s` →
+    `iniciado con PID 2553754 en el puerto 8080 (arranque 1/3 de la ventana)`,
+    `RECUPERADO en 31s (liveness responde)`.
 
 ### Un hallazgo que condiciona las alertas
 

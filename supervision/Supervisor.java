@@ -455,6 +455,36 @@ public final class Supervisor {
     static void pasada(Servicio s, boolean conAuth) {
         Estado e = ESTADOS.get(s.nombre());
 
+        // Detenido a proposito: se lo deja en paz. Si todavia esta vivo se lo
+        // baja una vez, para que la marca valga tambien cuando se la pone con el
+        // servicio arriba.
+        if (detenidoAProposito(s.nombre())) {
+            if (e.handle != null && e.handle.isAlive() && e.pedidoDetenerEn == 0) {
+                registrar(s.nombre(), "bajando-a-proposito",
+                        "se lo marco como detenido a proposito. Se lo baja y no se lo vuelve a levantar");
+                e.handle.destroy();
+                e.pedidoDetenerEn = ahora();
+                return;
+            }
+            if (e.pedidoDetenerEn != 0 && e.handle != null && e.handle.isAlive()) {
+                if (transcurrido(e.pedidoDetenerEn) >= TIMEOUT_APAGADO_SEG) {
+                    e.handle.destroyForcibly();
+                }
+                return;
+            }
+            registrar(s.nombre(), "detenido-a-proposito",
+                    "detenido a proposito. No se reinicia hasta que se lo levante");
+            e.handle = null;
+            e.pedidoDetenerEn = 0;
+            e.fallosLiveness = 0;
+            // El cortacircuitos se limpia: volver a levantarlo a mano es
+            // justamente la intervencion manual que lo rearma.
+            e.agotado = false;
+            e.arranques.clear();
+            e.reiniciarNoAntesDe = 0;
+            return;
+        }
+
         if (e.agotado) {
             // El cortacircuitos ya actuo. No se vuelve a intentar: hace falta
             // una intervencion manual, que es justamente el punto.
@@ -538,7 +568,32 @@ public final class Supervisor {
     // ==================================================================
 
     /** Si el pidfile apunta a un proceso vivo lo adopta; si no, lo arranca. */
+    /**
+     * Marcador de "detenido a proposito". Lo escribe el lanzador cuando alguien
+     * baja un servicio deliberadamente, y lo borra cuando lo vuelve a levantar.
+     *
+     * Hace falta distinguir dos intenciones que se ven iguales desde aca: tirar
+     * un servicio para ver si la supervision lo recupera —y entonces hay que
+     * levantarlo—, y bajarlo porque no se lo quiere corriendo —y entonces
+     * levantarlo seria pelearle a quien lo bajo. Sin esta marca, lo segundo es
+     * imposible mientras el supervisor este vivo.
+     */
+    static Path marcaDetenido(String nombre) {
+        return DIR_PIDS.resolve(nombre + ".detenido");
+    }
+
+    static boolean detenidoAProposito(String nombre) {
+        return Files.isRegularFile(marcaDetenido(nombre));
+    }
+
     static void adoptarOArrancar(Servicio s, boolean conAuth) {
+        if (detenidoAProposito(s.nombre())) {
+            System.out.printf("  %-24s detenido a proposito: no se arranca%n", s.nombre());
+            registrar(s.nombre(), "detenido-a-proposito",
+                    "detenido a proposito (hay marca en " + marcaDetenido(s.nombre()).getFileName()
+                            + "). No se arranca hasta que se lo levante");
+            return;
+        }
         Estado e = ESTADOS.get(s.nombre());
         Optional<ProcessHandle> existente = procesoDelPidfile(s.nombre());
         if (existente.isPresent()) {
@@ -838,7 +893,9 @@ public final class Supervisor {
         System.out.println();
         for (Servicio s : SERVICIOS) {
             Optional<ProcessHandle> h = procesoDelPidfile(s.nombre());
-            String estado = h.isPresent() ? "PID " + h.get().pid() : (puertoOcupado(s.puerto()) ? "puerto en uso" : "parado");
+            String estado = h.isPresent() ? "PID " + h.get().pid()
+                    : detenidoAProposito(s.nombre()) ? "detenido a proposito"
+                    : puertoOcupado(s.puerto()) ? "puerto en uso" : "parado";
             String liveness = h.isPresent() || puertoOcupado(s.puerto())
                     ? (sondear(s.puerto(), "liveness") ? "UP" : "sin respuesta") : "-";
             String readiness = h.isPresent() || puertoOcupado(s.puerto())

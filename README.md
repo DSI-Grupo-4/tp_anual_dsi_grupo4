@@ -165,6 +165,26 @@
 ## Diagrama de Despliegue inicial
 ![Diagrama de Despliegue Inicial](./assets_md/Diagrama_de_Despliegue_Inicial.png)
 
+## Levantar el sistema en tu equipo
+
+Un solo comando para los 17 componentes (infraestructura, observabilidad, los
+cinco servicios y el supervisor):
+
+```bash
+./donatrack.sh up        # Linux / macOS
+```
+
+```powershell
+.\donatrack.ps1 up       # Windows
+```
+
+También acepta una categoría (`infra`, `obs`, `core`, `super`) o componentes
+sueltos, y tiene `down`, `status`, `logs` y `probar` (que tira un servicio para
+verificar que el supervisor lo recupera). Los detalles, en
+[`GUIA-LEVANTAR-SERVICIOS.md`](GUIA-LEVANTAR-SERVICIOS.md#lanzador-único-donatrack);
+la supervisión, en [`supervision/README.md`](supervision/README.md); la
+observabilidad, en [`observabilidad/README.md`](observabilidad/README.md).
+
 ## Despliegue
 Servicio de Logística: https://tp-anual-dsi-grupo4-1.onrender.com
 

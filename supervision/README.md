@@ -12,14 +12,27 @@ La decisión, las alternativas descartadas y el detalle de cada parámetro está
 
 ## Usarlo
 
-No hay nada que instalar ni compilar: Java admite ejecutar un archivo fuente
-directo, y Java 17 ya es requisito del proyecto.
+Lo normal es no invocarlo a mano: el lanzador lo trata como un componente más.
+
+```bash
+./donatrack.sh up supervisor      # lo levanta en segundo plano
+./donatrack.sh down supervisor    # lo baja, y con él los servicios que gobierna
+./donatrack.sh up                 # los 17 componentes, el supervisor al final
+```
+
+Igual se puede correr directo, que es lo que hace el lanzador por detrás. No hay
+nada que instalar ni compilar: Java admite ejecutar un archivo fuente directo, y
+Java 17 ya es requisito del proyecto.
 
 ```bash
 java supervision/Supervisor.java                  # arranca los servicios y los supervisa
 java supervision/Supervisor.java estado           # informa y termina
 java supervision/Supervisor.java --sin-keycloak   # arranca con la seguridad desactivada
 ```
+
+Un detalle que confunde: al ejecutar el fuente, Java lo **compila en el
+arranque**. Editar `Supervisor.java` no afecta al supervisor que ya está
+corriendo; hay que reiniciarlo (`./donatrack.sh restart supervisor`).
 
 En Windows es la misma línea, en PowerShell:
 
@@ -128,6 +141,40 @@ incidentes y recuperaciones en vez de un volcado de sondeos:
 19:26:34 [servicio-donaciones] el proceso no esta vivo. Reinicia en 15s
 19:27:25 [servicio-donaciones] agoto el tope de 3 arranques en 300s y NO se reinicia automaticamente. Hace falta revisarlo a mano
 ```
+
+## Bajar un servicio a propósito: la marca
+
+Con un supervisor que repone todo lo que se cae, "apagar un servicio" se vuelve
+ambiguo: puede querer decir *que se quede abajo* o *ver si se recupera*. Si el
+supervisor no pudiera distinguirlas, bajar un servicio para trabajar sin él sería
+imposible, y probar la recuperación exigiría apagar el supervisor —con lo cual no
+se probaría nada.
+
+La distinción es un archivo. `./donatrack.sh down <servicio>` escribe
+`.pids/servicio-<nombre>.detenido`; el supervisor lo lee en cada pasada y, si
+está, baja el servicio una vez y **no lo vuelve a levantar**. `up` borra la marca,
+y ahí el supervisor lo arranca.
+
+```bash
+./donatrack.sh down incentivos    # queda abajo; informe: "detenido a proposito"
+./donatrack.sh up incentivos      # borra la marca y lo levanta
+./donatrack.sh probar incentivos  # lo mata SIN marcar: debe recuperarse solo
+```
+
+Dos cosas que importan en el orden y que no son obvias:
+
+- **La marca se escribe antes de matar el proceso.** Al revés, el supervisor
+  podría ver el proceso muerto en una pasada previa a la marca y reponerlo, que
+  es exactamente lo que se quería evitar.
+- **Mientras está detenido se le limpia la historia:** contador de arranques,
+  fallos de `liveness` y estado de cortacircuitos. Así, un servicio que estuvo
+  detenido a propósito vuelve con la cuenta en cero en lugar de arrastrar los
+  reintentos de antes. Bajarlo y levantarlo a mano *es* la intervención manual
+  que rearma el cortacircuitos.
+
+El informe (`java supervision/Supervisor.java estado`) muestra esos servicios
+como `detenido a proposito`, y `./donatrack.sh status` como `[DETENIDO]`,
+distinto de `[abajo]`, que es una caída no querida.
 
 ## Convivencia con el lanzador
 
