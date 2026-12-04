@@ -62,6 +62,12 @@ class FotoServiceTest {
         verify(gridFs).store(any(InputStream.class), anyString(), eq("image/webp"));
     }
 
+    /**
+     * El captor tiene que ser de Document, no de Object: store(..., Document) y store(..., Object)
+     * son dos sobrecargas distintas, y el servicio usa la de Document. Con un captor de Object el
+     * verify apunta a la otra y Mockito lo reporta como no invocado, aunque al imprimir las dos
+     * llamadas se vean iguales (muestra los argumentos, no la firma).
+     */
     @Test
     void siSeConoceQuienSubeLaFotoLoAnotaEnLosMetadatos() {
         when(gridFs.store(any(InputStream.class), anyString(), anyString(), any(Document.class))).thenReturn(ID);
