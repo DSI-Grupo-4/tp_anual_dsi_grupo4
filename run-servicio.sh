@@ -2,7 +2,7 @@
 # Un servicio en primer plano; compatible con main, sin importar .env desde Spring.
 set -euo pipefail
 usage() {
-  echo "Uso: bash run-servicio.sh {donaciones|incentivos|notificaciones|logistica|web|observabilidad|grafana|prometheus} [--skip-infrastructure] [--sin-keycloak]"
+  echo "Uso: bash run-servicio.sh {donaciones|incentivos|notificaciones|logistica|web|observabilidad|grafana|prometheus|logs|trazas} [--skip-infrastructure] [--sin-keycloak]"
 }
 [[ ${1:-} == --help || ${1:-} == -h ]] && { usage; exit 0; }
 [[ $# -gt 0 ]] || { usage >&2; exit 1; }
@@ -13,7 +13,7 @@ case "$service" in
   notificaciones) port=8082; dependencies=(mysql rabbitmq mailpit); secret_key='' ;;
   logistica) port=8083; dependencies=(mongo); secret_key='' ;;
   web) port=8085; dependencies=(); secret_key=KEYCLOAK_WEB_CLIENT_SECRET ;;
-  observabilidad|grafana|prometheus) ;;
+  observabilidad|grafana|prometheus|logs|trazas) ;;
   *) usage >&2; exit 1 ;;
 esac
 skip_infrastructure=false; no_keycloak=false
@@ -27,16 +27,24 @@ done
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # Observabilidad no requiere Maven, archivos de los servicios ni Keycloak.
 case "$service" in
-  observabilidad|grafana|prometheus)
+  observabilidad|grafana|prometheus|logs|trazas)
     if $skip_infrastructure || $no_keycloak; then
       echo 'Las opciones de infraestructura/Keycloak solo aplican a servicios Java.' >&2; exit 1
     fi
     bash "$repo_root/observabilidad/preparar.sh"
-    targets=(prometheus)
-    [[ "$service" == prometheus ]] || targets+=(grafana)
+    # observabilidad = todo; grafana = Grafana con sus tres fuentes de datos; logs = Loki + Alloy; trazas = Tempo.
+    case "$service" in
+      prometheus) targets=(prometheus) ;;
+      logs) targets=(loki alloy) ;;
+      trazas) targets=(tempo) ;;
+      grafana) targets=(prometheus loki tempo alloy grafana) ;;
+      *) targets=(prometheus loki tempo alloy grafana) ;;
+    esac
     docker compose -f "$repo_root/observabilidad/docker-compose.yml" up -d --wait --wait-timeout 180 "${targets[@]}"
     echo 'Prometheus: http://localhost:9090'
-    [[ "$service" == prometheus ]] || echo 'Grafana: http://localhost:3000 (admin; clave en observabilidad/.runtime/grafana-password)'
+    [[ "$service" == prometheus || "$service" == logs || "$service" == trazas ]] || echo 'Grafana: http://localhost:3000 (admin; clave en observabilidad/.runtime/grafana-password)'
+    [[ "$service" == logs || "$service" == grafana || "$service" == observabilidad ]] && echo 'Logs: Loki recibe los JSON de observabilidad/.runtime/logs (Alloy). Dashboard: Logs y trazas'
+    [[ "$service" == trazas || "$service" == grafana || "$service" == observabilidad ]] && echo 'Trazas: Tempo recibe OTLP en http://localhost:4318 (los servicios Java lo usan por defecto)'
     exit 0
     ;;
 esac
@@ -109,6 +117,10 @@ unset KEYCLOAK_DONACIONES_CLIENT_SECRET KEYCLOAK_INCENTIVOS_CLIENT_SECRET GOOGLE
 export SEGURIDAD_HABILITADA="$auth_value"
 if $start_auth && [[ -n "$secret_key" ]]; then export KEYCLOAK_CLIENT_SECRET="$secret"; else unset KEYCLOAK_CLIENT_SECRET; fi
 cd -- "$repo_root"
+# Logs JSON para Loki (Entrega 7, persona 2). Ruta relativa a la carpeta del módulo, que es donde
+# corre spring-boot:run; así funciona igual en Linux y en Git Bash de Windows.
+mkdir -p "$repo_root/observabilidad/.runtime/logs"
+export DONATRACK_LOG_FILE="../observabilidad/.runtime/logs/$module.log"
 echo "Iniciando $module en http://localhost:$port. Ctrl+C para detenerlo."
 if $no_keycloak && [[ $service == web ]]; then echo 'Sin Keycloak: solo paginas publicas; el login sigue existiendo.'; fi
 exec mvn -pl "$module" spring-boot:run "-Dspring-boot.run.arguments=--server.port=$port"

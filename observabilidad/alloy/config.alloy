@@ -1,0 +1,49 @@
+// Grafana Alloy: lee los logs JSON de los servicios y los manda a Loki.
+// Los servicios escriben en observabilidad/.runtime/logs/<servicio>.log cuando los inicia
+// run-servicio / run-servicios (variable DONATRACK_LOG_FILE). Se montan en /var/log/donatrack.
+// Etiquetas de Loki: application, environment y level. El traceId queda dentro de la línea
+// (no es etiqueta: tiene demasiados valores distintos) y Grafana lo enlaza con Tempo.
+
+local.file_match "servicios" {
+  path_targets = [
+    {"__path__" = "/var/log/donatrack/servicio-donaciones.log", "application" = "servicio-donaciones", "environment" = sys.env("APP_ENV")},
+    {"__path__" = "/var/log/donatrack/servicio-incentivos.log", "application" = "servicio-incentivos", "environment" = sys.env("APP_ENV")},
+    {"__path__" = "/var/log/donatrack/servicio-notificaciones.log", "application" = "servicio-notificaciones", "environment" = sys.env("APP_ENV")},
+    {"__path__" = "/var/log/donatrack/servicio-logistica.log", "application" = "servicio-logistica", "environment" = sys.env("APP_ENV")},
+    {"__path__" = "/var/log/donatrack/servicio-web.log", "application" = "servicio-web", "environment" = sys.env("APP_ENV")},
+  ]
+  sync_period = "5s"
+}
+
+loki.source.file "servicios" {
+  targets    = local.file_match.servicios.targets
+  forward_to = [loki.process.json.receiver]
+}
+
+loki.process "json" {
+  stage.json {
+    expressions = {
+      level = "level",
+      marca = "\"@timestamp\"",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  stage.timestamp {
+    source = "marca"
+    format = "RFC3339Nano"
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

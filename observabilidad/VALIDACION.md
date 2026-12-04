@@ -21,3 +21,18 @@ La regresión completa NO quedó verde. Se reprodujeron los mismos fallos sobre 
 No se corrigieron esas funcionalidades dentro de esta tarea.
 
 La prueba real utilizó bases MySQL `obs_prueba_donaciones`, `obs_prueba_incentivos`, `obs_prueba_notificaciones` y MongoDB `obs_prueba_logistica`. Los procesos Java de prueba se detuvieron al terminar. Prometheus/Grafana y la infraestructura local quedaron encendidos; para volver a ver los targets UP, iniciar los servicios normalmente. Las bases de prueba se conservaron; no se borraron datos.
+
+## Entrega 7, persona 2 (logs y trazas): qué se verificó y qué falta
+
+Verificado al escribirlo (sin Maven ni Docker disponibles en ese entorno):
+
+- Sintaxis de los archivos Java nuevos y modificados; `ContextoTraza` compilado contra definiciones de los tipos de Micrometer Tracing.
+- La lógica de `DatosSensibles` ejecutada de forma aislada con los mismos casos que `DatosSensiblesTest`.
+- `docker-compose.yml`, `loki.yaml`, `tempo.yaml`, los datasources y el dashboard: YAML/JSON bien formados. `verificar-logs-sensibles.sh` probado con logs de ejemplo (con y sin datos sensibles).
+
+**Pendiente de ejecutar en una máquina con Maven y Docker** (no se afirma que ande hasta hacerlo):
+
+1. `mvn test` en los cinco módulos, en particular `TrazasConfigTest`, `TrazaEnRespuestaFilterTest`, `ContextoTrazaTest`, `DatosSensiblesTest` y los `BandejaNotificacionesTest` existentes.
+2. `docker compose -f observabilidad/docker-compose.yml up -d` y comprobar que `loki`, `tempo`, `alloy` y `grafana` quedan en ejecución (`docker compose ... ps`).
+3. La prueba de aceptación de [LOGS-Y-TRAZAS.md](LOGS-Y-TRAZAS.md) (flujo completo y los dos fallos controlados) y `bash observabilidad/verificar-logs-sensibles.sh`.
+

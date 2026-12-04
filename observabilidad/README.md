@@ -1,6 +1,6 @@
 # Observabilidad — Entrega 7, persona 1
 
-Esta carpeta contiene Prometheus, Grafana, su configuración y un dashboard aprovisionado. Los cinco servicios exponen métricas con Actuator/Micrometer. No cambia el modelo de dominio ni requiere que el stack esté encendido para ejecutar los servicios.
+Esta carpeta contiene Prometheus, Grafana, su configuración y un dashboard aprovisionado. Desde la Entrega 7 también incluye Loki, Tempo y Alloy para logs y trazas: ver [LOGS-Y-TRAZAS.md](LOGS-Y-TRAZAS.md). Los cinco servicios exponen métricas con Actuator/Micrometer. No cambia el modelo de dominio ni requiere que el stack esté encendido para ejecutar los servicios.
 
 ## Inicio integrado en los scripts del repositorio
 
@@ -21,7 +21,7 @@ bash run-servicio.sh prometheus
 bash run-servicio.sh grafana
 ```
 
-`grafana` inicia también Prometheus como fuente de datos. `prometheus` inicia solamente ese componente y no apaga otros contenedores ya iniciados. Los servicios Java individuales mantienen su comportamiento: por ejemplo, `run-servicio web` no inicia observabilidad automáticamente. Los componentes Docker quedan en segundo plano; no se detienen al cerrar la terminal.
+`grafana` inicia también Prometheus, Loki, Tempo y Alloy como fuentes de datos. `logs` inicia Loki y Alloy; `trazas`, solo Tempo. `prometheus` inicia solamente ese componente y no apaga otros contenedores ya iniciados. Los servicios Java individuales mantienen su comportamiento: por ejemplo, `run-servicio web` no inicia observabilidad automáticamente. Los componentes Docker quedan en segundo plano; no se detienen al cerrar la terminal.
 
 En Bash, `run-servicios.sh down`, `status` y `logs grafana`/`logs prometheus` también incluyen observabilidad. En Windows, `stop-servicios.ps1` conserva su comportamiento; detener observabilidad con `docker compose -f observabilidad/docker-compose.yml down`.
 
@@ -134,7 +134,7 @@ La primera comprueba autorización, exportación Prometheus, etiquetas, salud y 
 
 ## Integración con el resto del equipo
 
-- Persona 2: sumar Loki/Tempo y recolectores en este Compose, provisionar nuevos datasources con UID propio y nuevos dashboards. Reutilizar `application/environment`; incorporar correlación sin convertir IDs de trazas o usuarios en etiquetas de métricas.
+- Persona 2: logs centralizados (Loki + Alloy) y trazas distribuidas (Tempo) implementados; ver [LOGS-Y-TRAZAS.md](LOGS-Y-TRAZAS.md) y el dashboard `donatrack-logs-trazas`. Reutilizan `application/environment`; los IDs de trazas y usuarios no son etiquetas.
 - Persona 3: sumar reglas de Prometheus, Alertmanager y el mecanismo de supervisión acordado. La métrica `up` y las bandejas ya están disponibles. Detectar caídas, readiness, alertar y reiniciar aplicaciones no queda implementado por esta carpeta.
 - Persona 4: rate limiting implementado; ver [RATE-LIMITING.md](RATE-LIMITING.md) y el dashboard `donatrack-rate-limiting`.
 - Persona 5: incorporar métricas de GraphQL/gRPC según la interfaz elegida. Acordar nombres antes de agregar paneles.

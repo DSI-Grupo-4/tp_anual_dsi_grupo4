@@ -69,6 +69,13 @@ public class Consultor {
         this.webhookN8nUrl = webhookN8nUrl;
     }
 
+    /** El RestTemplate se crea con new: hay que darle el registro de observaciones para que se trace. */
+    public void configurarObservaciones(io.micrometer.observation.ObservationRegistry observaciones) {
+        if (observaciones != null) {
+            restTemplate.setObservationRegistry(observaciones);
+        }
+    }
+
     public void configurarNotificacionesClient(ar.edu.utn.frba.dds.incentivos.client.NotificacionesClient notificacionesClient) {
         this.notificacionesClient = notificacionesClient;
     }

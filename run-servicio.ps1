@@ -9,7 +9,7 @@ Levanta un servicio Java en primer plano, o componentes de observabilidad en Doc
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true, Position=0)]
-    [ValidateSet('donaciones','incentivos','notificaciones','logistica','web','observabilidad','grafana','prometheus')]
+    [ValidateSet('donaciones','incentivos','notificaciones','logistica','web','observabilidad','grafana','prometheus','logs','trazas')]
     [string]$Service,
     [switch]$SkipInfrastructure,
     [switch]$NoKeycloak
@@ -19,16 +19,24 @@ $repoRoot = $PSScriptRoot
 $keycloakEnv = Join-Path $repoRoot 'keycloak\.env'
 
 # Los componentes de observabilidad no necesitan Maven ni Keycloak.
-if ($Service -in @('observabilidad', 'grafana', 'prometheus')) {
+if ($Service -in @('observabilidad', 'grafana', 'prometheus', 'logs', 'trazas')) {
     if ($SkipInfrastructure -or $NoKeycloak) {
         throw 'Las opciones -SkipInfrastructure y -NoKeycloak solo aplican a los servicios Java.'
     }
     & (Join-Path $repoRoot 'observabilidad\preparar.ps1')
-    [string[]]$targets = if ($Service -eq 'prometheus') { @('prometheus') } else { @('prometheus', 'grafana') }
+    # observabilidad = todo; grafana = Grafana con sus tres fuentes de datos; logs = Loki + Alloy; trazas = Tempo.
+    [string[]]$targets = switch ($Service) {
+        'prometheus' { @('prometheus') }
+        'logs' { @('loki', 'alloy') }
+        'trazas' { @('tempo') }
+        default { @('prometheus', 'loki', 'tempo', 'alloy', 'grafana') }
+    }
     & docker compose -f (Join-Path $repoRoot 'observabilidad\docker-compose.yml') up -d --wait --wait-timeout 180 @targets
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo iniciar observabilidad.' }
     Write-Host 'Prometheus: http://localhost:9090'
-    if ($Service -ne 'prometheus') { Write-Host 'Grafana: http://localhost:3000 (usuario admin; clave en observabilidad/.runtime/grafana-password)' }
+    if ($Service -notin @('prometheus', 'logs', 'trazas')) { Write-Host 'Grafana: http://localhost:3000 (usuario admin; clave en observabilidad/.runtime/grafana-password)' }
+    if ($Service -in @('logs', 'grafana', 'observabilidad')) { Write-Host 'Logs: Loki recibe los JSON de observabilidad/.runtime/logs (Alloy). Dashboard: Logs y trazas' }
+    if ($Service -in @('trazas', 'grafana', 'observabilidad')) { Write-Host 'Trazas: Tempo recibe OTLP en http://localhost:4318 (los servicios Java lo usan por defecto)' }
     return
 }
 
@@ -124,6 +132,9 @@ foreach ($key in @('KEYCLOAK_URL','KEYCLOAK_ISSUER','DONATRACK_WEB_URL')) {
 foreach ($key in $serviceValues.Keys) { $updates[$key] = $serviceValues[$key] }
 foreach ($key in $privateKeys) { $updates[$key] = $null }
 $updates['SEGURIDAD_HABILITADA'] = $authValue
+# Logs JSON para Loki (Entrega 7, persona 2): el archivo lo lee Alloy desde observabilidad/.runtime/logs.
+New-Item -ItemType Directory -Force (Join-Path $repoRoot 'observabilidad\.runtime\logs') | Out-Null
+$updates['DONATRACK_LOG_FILE'] = Join-Path $repoRoot "observabilidad\.runtime\logs\$module.log"
 $updates['KEYCLOAK_CLIENT_SECRET'] = if ($startAuth -and $secretKey) { $secret } else { $null }
 $previous = @{}
 try {
