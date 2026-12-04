@@ -32,12 +32,24 @@ public class IncentivosClient {
         this(baseUrl, null);
     }
 
+    public IncentivosClient(String baseUrl, ar.edu.utn.frba.dds.donaciones.seguridad.TokenServicio tokenServicio) {
+        this(baseUrl, tokenServicio, (io.micrometer.observation.ObservationRegistry) null);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public IncentivosClient(@Value("${incentivos.base-url:http://localhost:8081}") String baseUrl,
-                            ar.edu.utn.frba.dds.donaciones.seguridad.TokenServicio tokenServicio) {
+                            ar.edu.utn.frba.dds.donaciones.seguridad.TokenServicio tokenServicio,
+                            org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observaciones) {
+        this(baseUrl, tokenServicio, observaciones.getIfAvailable());
+    }
+
+    /** observaciones: registro de Micrometer; con él la llamada a Incentivos lleva el traceparent. */
+    public IncentivosClient(String baseUrl, ar.edu.utn.frba.dds.donaciones.seguridad.TokenServicio tokenServicio,
+                            io.micrometer.observation.ObservationRegistry observaciones) {
         var transporte = new org.springframework.http.client.SimpleClientHttpRequestFactory();
         transporte.setConnectTimeout(3000); transporte.setReadTimeout(5000);
         var builder = RestClient.builder().requestFactory(transporte).baseUrl(baseUrl);
+        if (observaciones != null) builder.observationRegistry(observaciones);
         if (tokenServicio != null) builder.requestInterceptor(tokenServicio.interceptor());
         this.restClient = builder.build();
     }
@@ -57,7 +69,7 @@ public class IncentivosClient {
             try {
                 java.nio.file.Files.createDirectories(pendientes);
                 var temporal = java.nio.file.Files.createTempFile(pendientes, "perfil-", ".tmp");
-                mapper.writeValue(temporal.toFile(), java.util.Map.of("donanteId", donante.getId(), "perfil", perfil));
+                mapper.writeValue(temporal.toFile(), contenido(donante.getId(), "perfil", perfil));
                 java.nio.file.Files.move(temporal, pendientes.resolve(String.format("perfil-%020d.json", donante.getId())),
                     java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             } catch (java.io.IOException e) { throw new IllegalStateException("No se pudo guardar el perfil pendiente de Incentivos", e); }
@@ -73,8 +85,8 @@ public class IncentivosClient {
             }
 
             var datos = mapper.readTree(versionEnviada);
-            restClient.put().uri("/api/donantes/{id}/perfil", datos.get("donanteId").asLong())
-                .body(datos.get("perfil")).retrieve().toBodilessEntity();
+            enLaTraza(datos, "reenvio-perfil-pendiente", () -> restClient.put().uri("/api/donantes/{id}/perfil", datos.get("donanteId").asLong())
+                .body(datos.get("perfil")).retrieve().toBodilessEntity());
 
             synchronized (this) {
                 // Si el perfil cambió mientras se esperaba la respuesta HTTP,
@@ -99,7 +111,7 @@ public class IncentivosClient {
         try {
             java.nio.file.Files.createDirectories(pendientes);
             java.nio.file.Path temporal = java.nio.file.Files.createTempFile(pendientes, "actividad-", ".tmp");
-            mapper.writeValue(temporal.toFile(), java.util.Map.of("donanteId", donante.getId(), "solicitud", solicitud));
+            mapper.writeValue(temporal.toFile(), contenido(donante.getId(), "solicitud", solicitud));
             java.nio.file.Files.move(temporal, pendientes.resolve(nombre), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (java.io.IOException e) { throw new IllegalStateException("No se pudo guardar la actividad pendiente de Incentivos", e); }
     }
@@ -128,13 +140,36 @@ public class IncentivosClient {
                 if (archivo.getFileName().toString().startsWith("perfil-")) continue;
                 try {
                     var datos = mapper.readTree(archivo.toFile());
-                    restClient.post().uri("/api/donantes/{id}/actividad-donacion", datos.get("donanteId").asLong())
-                        .body(datos.get("solicitud")).retrieve().toBodilessEntity();
+                    enLaTraza(datos, "reenvio-actividad-pendiente", () -> restClient.post().uri("/api/donantes/{id}/actividad-donacion", datos.get("donanteId").asLong())
+                        .body(datos.get("solicitud")).retrieve().toBodilessEntity());
                     java.nio.file.Files.delete(archivo);
                 } catch (Exception e) { logger.warn("Actividad pendiente de Incentivos {}: {}", archivo.getFileName(), e.getMessage()); break; }
                 procesados++;
             }
         } catch (java.io.IOException e) { throw new IllegalStateException("No se pudo leer la bandeja de Incentivos", e); }
+    }
+
+    /**
+     * Contexto de la traza guardado junto al pendiente: el reintento sale desde una tarea programada,
+     * sin la solicitud original, y así la llamada a Incentivos queda dentro de la traza que la originó.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ar.edu.utn.frba.dds.donaciones.observabilidad.ContextoTraza contexto =
+            ar.edu.utn.frba.dds.donaciones.observabilidad.ContextoTraza.NINGUNO;
+
+    private java.util.Map<String, Object> contenido(Long donanteId, String clave, Object valor) {
+        var contenido = new java.util.LinkedHashMap<String, Object>();
+        contenido.put("donanteId", donanteId);
+        contenido.put(clave, valor);
+        String traceparent = contexto.capturar();
+        if (traceparent != null) contenido.put("traceparent", traceparent);
+        return contenido;
+    }
+
+    private void enLaTraza(com.fasterxml.jackson.databind.JsonNode datos, String nombre,
+                           ar.edu.utn.frba.dds.donaciones.observabilidad.ContextoTraza.Tarea tarea) throws Exception {
+        var guardado = datos.get("traceparent");
+        contexto.dentroDe(guardado == null || guardado.isNull() ? null : guardado.asText(), nombre, tarea);
     }
 
     private ActividadDonacionRequest construirRequest(Donacion donacion, Donante donante) {

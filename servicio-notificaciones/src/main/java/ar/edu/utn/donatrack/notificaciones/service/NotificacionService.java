@@ -3,6 +3,7 @@ package ar.edu.utn.donatrack.notificaciones.service;
 import ar.edu.utn.donatrack.notificaciones.dto.NotificacionRequestDTO;
 import ar.edu.utn.donatrack.notificaciones.exception.EnvioNotificacionException;
 import ar.edu.utn.donatrack.notificaciones.model.Notificacion;
+import ar.edu.utn.donatrack.notificaciones.observabilidad.DatosSensibles;
 import ar.edu.utn.donatrack.notificaciones.repository.NotificacionRepository;
 import ar.edu.utn.donatrack.notificaciones.strategy.Notificador;
 import ar.edu.utn.donatrack.notificaciones.strategy.NotificadorFactory;
@@ -72,6 +73,10 @@ public class NotificacionService {
             repository.save(notificacion);
             throw ex;
         } catch (Exception ex) {
+            // Deja en el log, con el traceId de la operación, qué evento falló y en qué intento.
+            logger.warn("Falló el envío de la notificación {} (evento {}:{}) por {}, intento {}: {}",
+                    notificacion.getId(), notificacion.getServicioOrigen(), notificacion.getEventoId(),
+                    notificacion.getMedio(), notificacion.getIntentos(), DatosSensibles.depurar(ex.getMessage()));
             notificacion.marcarFallida(ex.getMessage());
             repository.save(notificacion);
             throw new EnvioNotificacionException(

@@ -17,11 +17,50 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-password
       GF_USERS_ALLOW_SIGN_UP: "false"
+    depends_on: [prometheus, loki, tempo]
     volumes:
       - ./.runtime/grafana-password:/run/secrets/grafana-password:ro
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
+  # --- Logs y trazas (Entrega 7, persona 2) ---
+  # Loki guarda los logs, Tempo las trazas y Alloy lee los archivos JSON de los servicios
+  # (observabilidad/.runtime/logs) y los manda a Loki. Los servicios Java mandan sus trazas
+  # directo a Tempo por OTLP/HTTP (localhost:4318). Todo publica solo en loopback.
+  # Loki y Tempo corren como root solo para poder escribir en sus volúmenes con nombre.
+  loki:
+    image: grafana/loki:3.4.2
+    user: "0:0"
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    ports: ["127.0.0.1:3100:3100"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+  tempo:
+    image: grafana/tempo:2.7.2
+    user: "0:0"
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    ports:
+      - "127.0.0.1:4318:4318"   # OTLP/HTTP: lo usan los servicios Java
+      - "127.0.0.1:4317:4317"   # OTLP/gRPC
+      - "127.0.0.1:3200:3200"   # API de consulta
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo-data:/var/tempo
+  alloy:
+    image: grafana/alloy:v1.7.5
+    user: "0:0"
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+    depends_on: [loki]
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./.runtime/logs:/var/log/donatrack:ro
+      - alloy-data:/var/lib/alloy/data
 volumes:
   prometheus-data:
   grafana-data:
+  loki-data:
+  tempo-data:
+  alloy-data:

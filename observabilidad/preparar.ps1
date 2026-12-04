@@ -3,6 +3,8 @@ Push-Location $PSScriptRoot
 try {
 $runtime = Join-Path $PSScriptRoot '.runtime'
 New-Item -ItemType Directory -Force $runtime | Out-Null
+# Logs JSON de los servicios Java; los lee Alloy (Compose) y los manda a Loki.
+New-Item -ItemType Directory -Force (Join-Path $runtime 'logs') | Out-Null
 function New-Secret {
     $bytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()

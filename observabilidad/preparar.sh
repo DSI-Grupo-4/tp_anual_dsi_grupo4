@@ -4,6 +4,9 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 umask 077
 mkdir -p .runtime
 chmod 700 .runtime
+# Logs JSON de los servicios Java; los lee Alloy (Compose) y los manda a Loki.
+mkdir -p .runtime/logs
+chmod 755 .runtime/logs
 if [[ ! -f .env ]]; then
   printf 'OBS_METRICS_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
 fi

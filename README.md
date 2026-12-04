@@ -86,18 +86,26 @@
 │   │   └── iniciar-sesion.png
 │   └── principal.png
 ├── observabilidad
+│   ├── LOGS-Y-TRAZAS.md
 │   ├── RATE-LIMITING.md
 │   ├── README.md
 │   ├── VALIDACION.md
+│   ├── alloy
+│   │   └── config.alloy
 │   ├── docker-compose.yml
 │   ├── grafana
 │   │   ├── dashboards
 │   │   └── provisioning
+│   ├── loki
+│   │   └── loki.yaml
 │   ├── preparar.ps1
 │   ├── preparar.sh
-│   └── prometheus
-│       ├── prometheus.yml
-│       └── targets
+│   ├── prometheus
+│   │   ├── prometheus.yml
+│   │   └── targets
+│   ├── tempo
+│   │   └── tempo.yaml
+│   └── verificar-logs-sensibles.sh
 ├── pom.xml
 ├── render.yaml
 ├── run-servicio.ps1
@@ -144,7 +152,7 @@
 ├── stop-servicios.ps1
 └── stop-servicios.sh
 
-50 directories, 79 files
+53 directories, 84 files
 ```
 <!-- TREE_END -->
 

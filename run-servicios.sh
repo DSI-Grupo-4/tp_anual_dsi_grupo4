@@ -254,6 +254,9 @@ start_java_service() {
       export SEGURIDAD_HABILITADA=false
       unset KEYCLOAK_CLIENT_SECRET
     fi
+    # Logs JSON para Loki (Entrega 7, persona 2): el archivo lo lee Alloy desde observabilidad/.runtime/logs.
+    mkdir -p "$ROOT_DIR/observabilidad/.runtime/logs"
+    export DONATRACK_LOG_FILE="observabilidad/.runtime/logs/$name.log"
     exec nohup java -jar "$jar" --server.port="$port" > "$LOG_DIR/$name.log" 2>&1
   ) &
   echo $! > "$pid_file"
@@ -307,7 +310,7 @@ up() {
   status
   echo ""
   echo "Cliente web: http://localhost:${PORTS[servicio-web]}"
-  echo "Prometheus: http://localhost:9090 | Grafana: http://localhost:3000"
+  echo "Prometheus: http://localhost:9090 | Grafana: http://localhost:3000 (dashboard: Logs y trazas)"
 }
 
 down() {
@@ -354,7 +357,7 @@ logs() {
     exit 1
   fi
   case "$name" in
-    grafana|prometheus)
+    grafana|prometheus|loki|tempo|alloy)
       docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" logs -f "$name"
       ;;
     n8n|mysql|rabbitmq|mongo|adminer|mailpit|keycloak)

@@ -46,11 +46,16 @@ public class IncentivosController {
 
     @org.springframework.beans.factory.annotation.Autowired
     public void configurarDonaciones(@org.springframework.beans.factory.annotation.Value("${donaciones.base-url:http://localhost:8080}") String url,
-                                     ar.edu.utn.frba.dds.incentivos.seguridad.TokenServicio tokenServicio) {
+                                     ar.edu.utn.frba.dds.incentivos.seguridad.TokenServicio tokenServicio,
+                                     org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observaciones) {
         var transporte = new org.springframework.http.client.SimpleClientHttpRequestFactory();
         transporte.setConnectTimeout(3000); transporte.setReadTimeout(5000);
-        donacionesClient = org.springframework.web.client.RestClient.builder().requestFactory(transporte).baseUrl(url)
-            .requestInterceptor(tokenServicio.interceptor()).build();
+        var cliente = org.springframework.web.client.RestClient.builder().requestFactory(transporte).baseUrl(url)
+            .requestInterceptor(tokenServicio.interceptor());
+        // Sin el registro de observaciones el cliente no genera spans ni manda traceparent.
+        var registro = observaciones.getIfAvailable();
+        if (registro != null) cliente.observationRegistry(registro);
+        donacionesClient = cliente.build();
     }
 
     @io.swagger.v3.oas.annotations.Operation(summary = "Sincronizar perfil de donante", description = "Integración desde Donaciones: crea o actualiza identidad y contacto sin sumar donaciones, insignias ni progreso.")

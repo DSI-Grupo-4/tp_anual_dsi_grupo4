@@ -42,6 +42,8 @@
                     <configuration>
                         <systemPropertyVariables>
                             <donatrack.rate-limit.habilitado>false</donatrack.rate-limit.habilitado>
+                            <!-- Sin Tempo en las pruebas: no se arma el exportador de trazas (Entrega 7, persona 2). -->
+                            <management.tracing.enabled>false</management.tracing.enabled>
                         </systemPropertyVariables>
                     </configuration>
                 </plugin>

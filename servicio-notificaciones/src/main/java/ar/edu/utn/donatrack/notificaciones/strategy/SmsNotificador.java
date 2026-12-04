@@ -1,6 +1,7 @@
 package ar.edu.utn.donatrack.notificaciones.strategy;
 
 import ar.edu.utn.donatrack.notificaciones.model.Notificacion;
+import ar.edu.utn.donatrack.notificaciones.observabilidad.DatosSensibles;
 import ar.edu.utn.donatrack.notificaciones.proveedores.TwilioCliente;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,11 +21,12 @@ public class SmsNotificador implements Notificador {
     @Override
     public void enviarNotificacion(Notificacion notificacion) {
         if (!twilio.puedeEnviarSms()) {
-            logger.info("Simulando SMS a {} (sin número de Twilio para SMS): {}",
-                    notificacion.getContacto(), notificacion.getMensaje());
+            // Ni el teléfono completo ni el texto del mensaje van al log.
+            logger.info("Simulando SMS a {} (sin número de Twilio para SMS, {} caracteres)",
+                    DatosSensibles.contacto(notificacion.getContacto()), (notificacion.getMensaje() == null ? 0 : notificacion.getMensaje().length()));
             return;
         }
         String sid = twilio.enviarSms(notificacion.getContacto(), notificacion.getMensaje());
-        logger.info("SMS enviado a {} (Twilio SID {})", notificacion.getContacto(), sid);
+        logger.info("SMS enviado a {} (Twilio SID {})", DatosSensibles.contacto(notificacion.getContacto()), sid);
     }
 }

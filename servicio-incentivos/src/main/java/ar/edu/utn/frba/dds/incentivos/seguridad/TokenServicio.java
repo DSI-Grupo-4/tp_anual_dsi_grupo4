@@ -31,15 +31,19 @@ public class TokenServicio {
     public TokenServicio(@Value("${donatrack.seguridad.habilitada:false}") boolean habilitada,
                          @Value("${donatrack.seguridad.keycloak-url:http://localhost:8180}") String keycloakUrl,
                          @Value("${donatrack.seguridad.client-id:servicio-incentivos}") String clientId,
-                         @Value("${donatrack.seguridad.client-secret:}") String clientSecret) {
+                         @Value("${donatrack.seguridad.client-secret:}") String clientSecret,
+                         org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observaciones) {
         this.habilitada = habilitada;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         var transporte = new SimpleClientHttpRequestFactory();
         transporte.setConnectTimeout(3000);
         transporte.setReadTimeout(5000);
-        this.keycloak = RestClient.builder().requestFactory(transporte)
-                .baseUrl(keycloakUrl + "/realms/donatrack/protocol/openid-connect").build();
+        RestClient.Builder cliente = RestClient.builder().requestFactory(transporte)
+                .baseUrl(keycloakUrl + "/realms/donatrack/protocol/openid-connect");
+        io.micrometer.observation.ObservationRegistry registro = observaciones.getIfAvailable();
+        if (registro != null) cliente.observationRegistry(registro);
+        this.keycloak = cliente.build();
     }
 
     public synchronized Optional<String> obtener() {
