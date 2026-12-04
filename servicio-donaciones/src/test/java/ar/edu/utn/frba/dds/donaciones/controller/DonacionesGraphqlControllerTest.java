@@ -183,6 +183,23 @@ class DonacionesGraphqlControllerTest {
         verifyNoInteractions(consultas);
     }
 
+    /**
+     * Un tamaño de página fuera de rango no puede volver como INTERNAL_ERROR sin mensaje: el
+     * servicio lo rechaza (tamaño entre 1 y 100) y el handler lo traduce a BAD_REQUEST, igual que
+     * el 400 del REST. Acá el servicio está mockeado, así que lo que se prueba es esa traducción.
+     */
+    @Test
+    void unTamanoDePaginaFueraDeRangoEsBadRequest() {
+        autenticarComo(null, "ADMIN");
+        when(consultas.donaciones(any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenThrow(new IllegalArgumentException("Página inválida; tamaño entre 1 y 100"));
+
+        graphQl.document("{ donaciones(size: 500) { totalElements } }").execute()
+                .errors().expect(e -> e.getErrorType() == ErrorType.BAD_REQUEST
+                        && "Página inválida; tamaño entre 1 y 100".equals(e.getMessage()))
+                .verify();
+    }
+
     // ---------- donaciones: ahora el rol ADMIN se exige en el resolver ----------
 
     @Test
