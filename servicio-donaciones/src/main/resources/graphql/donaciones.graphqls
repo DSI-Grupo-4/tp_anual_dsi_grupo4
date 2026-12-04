@@ -1,4 +1,4 @@
-"Entrega 7: consultas con filtros opcionales y selección de campos. Con la seguridad habilitada, cada una exige su rol."
+"Consultas con filtros opcionales y selección de campos. Con la seguridad habilitada, cada una exige su rol."
 type Query {
     "Solo ADMIN. Todos los filtros son opcionales y se combinan con AND. Páginas desde 0, tamaño entre 1 y 100."
     donaciones(

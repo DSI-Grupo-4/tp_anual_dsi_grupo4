@@ -28,7 +28,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Controller;
 
 /**
- * Entrega 7: GraphQL de servicio-donaciones (esquema en resources/graphql/donaciones.graphqls).
+ * GraphQL de servicio-donaciones (esquema en resources/graphql/donaciones.graphqls).
  * No tiene lógica de negocio propia: delega en ConsultaAdministracionService (Specification y
  * paginación, las mismas de /api/administracion) y en NecesidadService. La selección de campos
  * la resuelve GraphQL sobre los DTO que devuelven esos servicios.
