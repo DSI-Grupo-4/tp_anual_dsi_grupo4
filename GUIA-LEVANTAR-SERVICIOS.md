@@ -58,6 +58,12 @@ Los 20 componentes están agrupados en cuatro categorías:
 | `core` | `donaciones`, `incentivos`, `notificaciones`, `logistica`, `web` |
 | `super` | `supervisor` |
 
+En `obs` están las tres señales: Prometheus guarda las métricas, Loki los logs
+y Tempo las trazas, con Alertmanager para los avisos, blackbox-exporter
+sondeando las rutas de salud y Grafana adelante. Los logs y las trazas tienen su
+propia guía en
+[`observabilidad/LOGS-Y-TRAZAS.md`](observabilidad/LOGS-Y-TRAZAS.md).
+
 Se puede nombrar una categoría entera, componentes sueltos, o nada (que es todo):
 
 ```bash

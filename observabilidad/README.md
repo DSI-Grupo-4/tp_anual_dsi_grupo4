@@ -82,8 +82,20 @@ afuera va un proxy inverso adelante.
 > Borrar el volumen tambien sirve, pero se lleva las anotaciones y las
 > preferencias; los tableros no, porque se reprovisionan desde el repo.
 
-`run-servicios.sh down`, `status` y `logs prometheus|grafana|alertmanager|blackbox`
-tambien incluyen observabilidad. En Windows, `stop-servicios.ps1` conserva su
+> **Un datasource nuevo no aparece hasta reiniciar Grafana.** El
+> aprovisionamiento se lee al iniciar, y `docker compose up -d grafana` no
+> recrea el contenedor si lo unico que cambio son los archivos montados o su
+> `depends_on`. Medido: al sumar Loki y Tempo, Grafana siguio mostrando solo
+> Prometheus hasta reiniciarlo.
+>
+> ```bash
+> ./donatrack.sh restart grafana
+> ```
+
+`run-servicios.sh down`, `status` y
+`logs prometheus|grafana|alertmanager|blackbox|loki|tempo|alloy` tambien
+incluyen observabilidad. El lanzador unificado los trata como componentes de la
+categoria `obs`: `./donatrack.sh up obs`, `./donatrack.sh logs loki`. En Windows, `stop-servicios.ps1` conserva su
 comportamiento; el stack se baja con
 `docker compose -f observabilidad/docker-compose.yml down`. Bajar sin `-v`
 conserva las series y la configuracion de Grafana en volumenes.
