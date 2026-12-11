@@ -32,6 +32,12 @@
 │   ├── entrega4-requerimientos.md
 │   └── entrega5-requerimientos.md
 ├── contrato-ubicacion-para-persona4.md
+├── db
+│   ├── README.md
+│   ├── armar-script-completo.sh
+│   ├── datos-prueba-logistica.js
+│   ├── datos-prueba.sql
+│   └── donatrack-mysql.sql
 ├── decisiones-persona5-borrador-parte5.md
 ├── decisiones-persona5-borrador.md
 ├── decisiones.md
@@ -173,7 +179,7 @@
     └── systemd
         └── donatrack-supervisor.service
 
-63 directories, 95 files
+64 directories, 100 files
 ```
 <!-- TREE_END -->
 
