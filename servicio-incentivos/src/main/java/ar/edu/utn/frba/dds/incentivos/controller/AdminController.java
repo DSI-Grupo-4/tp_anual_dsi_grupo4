@@ -8,14 +8,16 @@ import ar.edu.utn.frba.dds.incentivos.metricas.MetricasSistema;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Administración", description = "Métricas generales del sistema de incentivos")
 @RestController
 @RequestMapping("/api/admin")
 public class AdminController {
 
     private final Consultor consultor = Consultor.getInstance();
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener metricas sistema", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener las métricas del sistema", description = "Indicadores generales del sistema de incentivos: donantes activos, solicitudes de donación, misiones completadas, insignias otorgadas y su evolución mensual.")
     @GetMapping("/metricas")
     public MetricasSistemaDTO obtenerMetricasSistema() {
         return convertirADTO(consultor.obtenerMetricasSistema());

@@ -16,7 +16,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Notificaciones", description = "Envío y consulta de notificaciones por email, SMS y WhatsApp")
 @RestController
 @RequestMapping("/api/notificaciones")
 public class NotificacionController {
@@ -27,7 +29,7 @@ public class NotificacionController {
         this.notificacionService = notificacionService;
     }
 
-    @Operation(summary = "Envia una notificacion por el medio indicado (EMAIL, SMS o WHATSAPP)")
+    @Operation(summary = "Enviar una notificación por el medio indicado (EMAIL, SMS o WHATSAPP)")
     @PostMapping({"", "/"})
     public ResponseEntity<NotificacionResponseDTO> enviarNotificacion(
             @Valid @RequestBody NotificacionRequestDTO request) {
@@ -38,16 +40,16 @@ public class NotificacionController {
                 .body(NotificacionResponseDTO.desde(notificacion));
     }
 
-    @Operation(summary = "Obtiene una notificacion por id")
+    @Operation(summary = "Obtener una notificación por ID")
     @GetMapping("/{id}")
-    public ResponseEntity<NotificacionResponseDTO> obtenerPorId(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por el identificador devuelto por el alta o listado.", example = "00000000-0000-0000-0000-000000000001") @PathVariable String id) {
+    public ResponseEntity<NotificacionResponseDTO> obtenerPorId(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la notificación", example = "00000000-0000-0000-0000-000000000001") @PathVariable String id) {
         return notificacionService.buscarPorId(id)
                 .map(NotificacionResponseDTO::desde)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    @Operation(summary = "Lista todas las notificaciones registradas")
+    @Operation(summary = "Listar las notificaciones registradas")
     @GetMapping({"", "/"})
     public ResponseEntity<List<NotificacionResponseDTO>> listarTodas() {
         List<NotificacionResponseDTO> notificaciones = notificacionService.listarTodas().stream()

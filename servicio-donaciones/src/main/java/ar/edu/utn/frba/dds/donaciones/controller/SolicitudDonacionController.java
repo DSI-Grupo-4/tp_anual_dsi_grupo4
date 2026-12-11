@@ -21,11 +21,11 @@ public class SolicitudDonacionController {
     }
 
     @io.swagger.v3.oas.annotations.Operation(
-            summary = "Eliminar",
+            summary = "Eliminar una solicitud de donación",
             description = "Borrado físico, solo si la solicitud todavía no generó ninguna Donacion (el alta actual segmenta y registra la/s Donacion en el mismo paso, así que esto es poco frecuente en el flujo normal). Devuelve 409 si ya generó alguna. Borra también sus ItemDonado.")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void eliminar(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta.", example = "1") @PathVariable Long id) {
+    public void eliminar(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la solicitud de donación", example = "1") @PathVariable Long id) {
         solicitudDonacionService.eliminar(id);
     }
 }

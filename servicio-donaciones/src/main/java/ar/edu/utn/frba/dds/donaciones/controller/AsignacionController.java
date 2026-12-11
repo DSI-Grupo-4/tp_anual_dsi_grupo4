@@ -18,7 +18,7 @@ public class AsignacionController {
         this.asignacionService = asignacionService;
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener candidatas", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Calcular candidatas para un ítem hipotético", description = "Ejecuta los algoritmos de asignación sobre un ítem que no está cargado como donación, para ver qué entidades beneficiarias serían candidatas. No modifica datos.")
     @PostMapping("/candidatas")
     public ResultadoMatchmakingDTO obtenerCandidatas(
             @Valid @RequestBody SolicitudAsignacionDTO dto) {

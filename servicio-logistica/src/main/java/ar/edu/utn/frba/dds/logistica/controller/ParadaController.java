@@ -14,7 +14,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 
 import java.util.NoSuchElementException;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Paradas", description = "Confirmación de la recepción, entrega no recibida o incidente en cada parada de una ruta")
 @RestController
 @RequestMapping("/api/rutas/{idRuta}/paradas/{idParada}")
 public class ParadaController {
@@ -68,7 +70,7 @@ public class ParadaController {
             )
     })
     @PostMapping("/confirmar")
-    public void confirmarRecepcion(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer idRuta, @io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer idParada,
+    public void confirmarRecepcion(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la ruta", example = "1") @PathVariable Integer idRuta, @io.swagger.v3.oas.annotations.Parameter(description = "ID de la parada", example = "1") @PathVariable Integer idParada,
                                    @jakarta.validation.Valid @RequestBody FotoEntrega foto,
                                    org.springframework.security.core.Authentication auth) {
         if (controlDeFotos != null) {
@@ -97,7 +99,7 @@ public class ParadaController {
             )
     })
     @PostMapping("/no-recibida")
-    public void marcarNoRecibida(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer idRuta, @io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer idParada,
+    public void marcarNoRecibida(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la ruta", example = "1") @PathVariable Integer idRuta, @io.swagger.v3.oas.annotations.Parameter(description = "ID de la parada", example = "1") @PathVariable Integer idParada,
                                  @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "text/plain", examples = @io.swagger.v3.oas.annotations.media.ExampleObject(value = "Nadie respondió en el domicilio"))) @RequestBody String justificacion) {
         Ruta ruta = gestorRutas.buscarPorId(idRuta);
         Parada parada = buscarParada(ruta, idParada);
@@ -127,7 +129,7 @@ public class ParadaController {
             )
     })
     @PostMapping("/incidente")
-    public void marcarFallida(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer idRuta, @io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer idParada,
+    public void marcarFallida(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la ruta", example = "1") @PathVariable Integer idRuta, @io.swagger.v3.oas.annotations.Parameter(description = "ID de la parada", example = "1") @PathVariable Integer idParada,
                               @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "text/plain", examples = @io.swagger.v3.oas.annotations.media.ExampleObject(value = "Los bienes vencieron antes de llegar a destino"))) @RequestBody String motivo) {
         Ruta ruta = gestorRutas.buscarPorId(idRuta);
         Parada parada = buscarParada(ruta, idParada);

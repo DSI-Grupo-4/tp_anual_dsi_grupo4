@@ -24,35 +24,35 @@ public class DonanteController {
         this.donanteService = donanteService;
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener todos", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Listar donantes", description = "Devuelve todas las personas donantes registradas, humanas y jurídicas.")
     @GetMapping
     public List<DonanteDTO> obtenerTodos() {
         return donanteService.obtenerTodos();
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener por id", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener un donante", description = "Devuelve los datos de una persona donante. 404 si no existe.")
     @GetMapping("/{id}")
-    public DonanteDTO obtenerPorId(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id) {
+    public DonanteDTO obtenerPorId(@io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id) {
         return donanteService.buscarPorId(id);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Crear humano", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Dar de alta un donante humano", description = "Registra una persona humana donante con sus datos personales, su dirección y sus medios de contacto (el email es obligatorio).")
     @PostMapping("/humanos")
     @ResponseStatus(HttpStatus.CREATED)
     public DonanteDTO crearHumano(@Valid @RequestBody PersonaHumanaDTO dto) {
         return donanteService.crearDonanteHumano(dto);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Crear juridico", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Dar de alta un donante jurídico", description = "Registra una persona jurídica donante: razón social, tipo, rubro y medios de contacto.")
     @PostMapping("/juridicos")
     @ResponseStatus(HttpStatus.CREATED)
     public DonanteDTO crearJuridico(@Valid @RequestBody PersonaJuridicaDTO dto) {
         return donanteService.crearDonanteJuridico(dto);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Actualizar", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Actualizar un donante", description = "Reemplaza los datos de una persona donante.")
     @PutMapping("/{id}")
-    public DonanteDTO actualizar(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id, @Valid @RequestBody DonanteDTO dto) {
+    public DonanteDTO actualizar(@io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id, @Valid @RequestBody DonanteDTO dto) {
         // PUT reemplaza el estado completo: el cliente debe mandar todos los
         // campos que quiere conservar (semántica estándar de PUT). El tipo
         // (humano/jurídico) NO lo decide el body — es inmutable y se
@@ -69,21 +69,21 @@ public class DonanteController {
         donanteService.registrarInteraccion(id);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Eliminar", description = "Baja lógica: el donante no se borra físicamente, conserva todas sus solicitudes y donaciones históricas. Queda inactivo (no puede registrar nuevas solicitudes/donaciones ni modificar sus datos); los procesos de donaciones ya en curso no se ven afectados.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Dar de baja un donante", description = "Baja lógica: el donante no se borra físicamente, conserva todas sus solicitudes y donaciones históricas. Queda inactivo (no puede registrar nuevas solicitudes/donaciones ni modificar sus datos); los procesos de donaciones ya en curso no se ven afectados.")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void eliminar(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id) {
+    public void eliminar(@io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id) {
         donanteService.eliminar(id);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Reactivar", description = "Única operación de modificación permitida sobre un donante inactivo (dado de baja lógica con DELETE).")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Reactivar un donante", description = "Única operación de modificación permitida sobre un donante inactivo (dado de baja lógica con DELETE).")
     @PatchMapping("/{id}/reactivar")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void reactivar(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id) {
+    public void reactivar(@io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id) {
         donanteService.reactivar(id);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Importar", description = "Seleccionar el archivo CSV de ejemplo en src/data. Devuelve solo la cantidad importada, no el detalle de cada donante (evita la latencia de serializar miles de registros) -- para consultarlos, usar GET /api/donantes.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Importar donantes desde un CSV", description = "Seleccionar el archivo CSV de ejemplo en src/data. Devuelve solo la cantidad importada, no el detalle de cada donante (evita la latencia de serializar miles de registros) -- para consultarlos, usar GET /api/donantes.")
     @PostMapping(value = "/importar", consumes = "multipart/form-data")
     public ImportacionDonantesDTO importar(
             @io.swagger.v3.oas.annotations.Parameter(description = "Seleccionar CSV UTF-8; ejemplo incluido en servicio-donaciones/src/data.") @RequestParam MultipartFile archivo) {

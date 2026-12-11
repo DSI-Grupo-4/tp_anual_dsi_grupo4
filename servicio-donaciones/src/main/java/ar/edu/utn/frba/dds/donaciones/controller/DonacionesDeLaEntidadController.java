@@ -11,12 +11,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Donaciones asignadas a una entidad, para su portal. Es el equivalente de /api/donantes/{id}/donaciones:
  * la entidad es parte de la ruta y SeguridadApiConfig solo deja pasar a un ADMIN o a quien representa a esa entidad.
  * Devuelve lo mismo que ya ve la entidad en GET /api/donaciones/{id} de cada una de sus donaciones.
  */
+@Tag(name = "Portal de la entidad beneficiaria", description = "Donaciones asignadas a una entidad beneficiaria, para su portal")
 @RestController
 @RequestMapping("/api/entidades/{id}/donaciones")
 public class DonacionesDeLaEntidadController {

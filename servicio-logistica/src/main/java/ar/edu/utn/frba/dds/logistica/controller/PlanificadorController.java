@@ -12,7 +12,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Planificación de rutas", description = "Integración con el planificador externo de rutas: ejecución por lotes y URL de callback")
 @RestController
 @RequestMapping("/api/planificador")
 public class PlanificadorController {

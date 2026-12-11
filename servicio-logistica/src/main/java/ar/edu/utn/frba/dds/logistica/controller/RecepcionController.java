@@ -15,8 +15,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Confirmación de la recepción de una parada con una o varias fotos (la hace la entidad beneficiaria). */
+@Tag(name = "Paradas", description = "Confirmación de la recepción, entrega no recibida o incidente en cada parada de una ruta")
 @RestController
 @RequestMapping("/api/rutas/{idRuta}/paradas/{idParada}")
 public class RecepcionController {

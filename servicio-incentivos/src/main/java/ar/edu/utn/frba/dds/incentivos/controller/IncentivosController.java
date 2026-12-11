@@ -35,7 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.stream.IntStream;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Donantes", description = "Perfil, métricas de actividad, misiones e insignias de cada persona donante")
 @RestController
 @RequestMapping("/api/donantes")
 public class IncentivosController {
@@ -104,10 +106,10 @@ public class IncentivosController {
         }
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener metricas", description = "Disponible desde el alta del donante en Donaciones, aunque todavía no haya donado. Si falta el perfil, se recupera desde Donaciones; 404 para un ID inexistente.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener las métricas de actividad de un donante", description = "Disponible desde el alta del donante en Donaciones, aunque todavía no haya donado. Si falta el perfil, se recupera desde Donaciones; 404 para un ID inexistente.")
     @GetMapping("/{id}/metricas")
     public MetricasActividadDTO obtenerMetricas(
-            @io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id,
+            @io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id,
             @io.swagger.v3.oas.annotations.Parameter(description = "HISTORICO, MENSUAL, TRIMESTRAL, SEMESTRAL o ANUAL.", example = "HISTORICO") @RequestParam(defaultValue = "HISTORICO") String periodo) {
 
         Donante donante = resolverDonante(id);
@@ -116,9 +118,9 @@ public class IncentivosController {
         return convertirADTO(metricas);
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener misiones disponibles", description = "Disponible desde el alta del donante en Donaciones, aunque todavía no haya donado. Si falta el perfil, se recupera desde Donaciones; 404 para un ID inexistente.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener las misiones disponibles de un donante", description = "Disponible desde el alta del donante en Donaciones, aunque todavía no haya donado. Si falta el perfil, se recupera desde Donaciones; 404 para un ID inexistente.")
     @GetMapping("/{id}/misiones")
-    public List<MisionDisponibleDTO> obtenerMisionesDisponibles(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id) {
+    public List<MisionDisponibleDTO> obtenerMisionesDisponibles(@io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id) {
         Donante donante = resolverDonante(id);
         List<ProgresoCategoria> categoriasObtenidas = donante.getProgresoAsociado().getCategoriasObtenidas();
         String categoriaActual = categoriaActualDe(donante);
@@ -135,9 +137,9 @@ public class IncentivosController {
                 .toList();
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener insignias", description = "Disponible desde el alta del donante en Donaciones, aunque todavía no haya donado. Si falta el perfil, se recupera desde Donaciones; 404 para un ID inexistente.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener las insignias visibles de un donante", description = "Disponible desde el alta del donante en Donaciones, aunque todavía no haya donado. Si falta el perfil, se recupera desde Donaciones; 404 para un ID inexistente.")
     @GetMapping("/{id}/insignias")
-    public List<InsigniaDTO> obtenerInsignias(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id) {
+    public List<InsigniaDTO> obtenerInsignias(@io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id) {
         Donante donante = resolverDonante(id);
         return consultor.obtenerInsignias(donante).stream()
                 .map(this::convertirADTO)
@@ -146,17 +148,17 @@ public class IncentivosController {
 
     @io.swagger.v3.oas.annotations.Operation(summary = "Obtener insignias obtenidas con su visibilidad", description = "Todas las insignias del donante, visibles u ocultas, con su fecha de obtención. GET /insignias sigue devolviendo solo las visibles.")
     @GetMapping("/{id}/insignias/obtenidas")
-    public List<ProgresoInsigniaDTO> obtenerInsigniasObtenidas(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id) {
+    public List<ProgresoInsigniaDTO> obtenerInsigniasObtenidas(@io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id) {
         Donante donante = resolverDonante(id);
         return consultor.obtenerInsigniasObtenidas(donante).stream()
                 .map(this::convertirADTO)
                 .toList();
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Registrar actividad donacion", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Registrar una donación en la actividad del donante", description = "La invoca el servicio de donaciones cuando una persona donante realiza una donación. Actualiza el progreso de sus misiones y devuelve la insignia obtenida, o 204 si no obtuvo ninguna.")
     @PostMapping("/{id}/actividad-donacion")
     public ResponseEntity<ProgresoInsigniaDTO> registrarActividadDonacion(
-            @io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id,
+            @io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id,
             @Valid @RequestBody DatosDonacionDTO dto) {
 
         Donante donante = gestorDonante.obtenerDonante(id, dto.getDonanteNombre());
@@ -170,10 +172,10 @@ public class IncentivosController {
         return ResponseEntity.ok(convertirADTO(obtenida));
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Cambiar visibilidad insignia", description = "404 si el donante todavía no tiene actividad registrada en Incentivos, o si no tiene esa insignia.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Cambiar la visibilidad de una insignia", description = "404 si el donante todavía no tiene actividad registrada en Incentivos, o si no tiene esa insignia.")
     @PatchMapping("/{id}/insignias/{insigniaNombre}/visibilidad")
     public ResponseEntity<Void> cambiarVisibilidadInsignia(
-            @io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Long id,
+            @io.swagger.v3.oas.annotations.Parameter(description = "ID del donante", example = "1") @PathVariable Long id,
             @io.swagger.v3.oas.annotations.Parameter(description = "Usar una insignia ya obtenida por el donante.", example = "Racha Colaboradora") @PathVariable String insigniaNombre,
             @RequestBody VisibilidadInsigniaDTO dto) {
 

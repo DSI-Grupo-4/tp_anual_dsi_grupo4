@@ -15,8 +15,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Ubicación de los camiones: la informa el chofer y la consultan las pantallas de seguimiento. */
+@Tag(name = "Ubicación de camiones", description = "Ubicación en tiempo real de los camiones: la informa el chofer y la consultan las pantallas de seguimiento")
 @RestController
 @RequestMapping("/api/camiones")
 public class UbicacionCamionController {

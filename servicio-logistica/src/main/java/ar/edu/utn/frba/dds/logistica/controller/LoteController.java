@@ -14,7 +14,9 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Lotes", description = "Recepción de los lotes de donaciones a entregar que envía el servicio de donaciones")
 @RestController
 @RequestMapping("/api/lotes")
 public class LoteController {

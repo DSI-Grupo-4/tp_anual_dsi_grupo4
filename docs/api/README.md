@@ -1,0 +1,67 @@
+# Documentación de API — DonaTrack
+
+DonaTrack expone cuatro servicios con API REST, documentados con OpenAPI 3 (Swagger) mediante springdoc. El servicio de Donaciones expone además una API GraphQL. `servicio-web` es el cliente MVC que consume estas APIs y no expone una API propia.
+
+## Servicios
+
+| Servicio | Puerto | Swagger UI | Especificación OpenAPI | Colección de Postman |
+|---|---|---|---|---|
+| Donaciones | 8080 | http://localhost:8080/swagger-ui.html | [openapi/donaciones.yaml](openapi/donaciones.yaml) | [postman/donaciones.postman_collection.json](postman/donaciones.postman_collection.json) |
+| Incentivos | 8081 | http://localhost:8081/swagger-ui/index.html | [openapi/incentivos.yaml](openapi/incentivos.yaml) | [postman/incentivos.postman_collection.json](postman/incentivos.postman_collection.json) |
+| Notificaciones | 8082 | http://localhost:8082/swagger-ui/index.html | [openapi/notificaciones.yaml](openapi/notificaciones.yaml) | [postman/notificaciones.postman_collection.json](postman/notificaciones.postman_collection.json) |
+| Logística | 8083 | http://localhost:8083/swagger-ui/index.html | [openapi/logistica.yaml](openapi/logistica.yaml) | [postman/logistica.postman_collection.json](postman/logistica.postman_collection.json) |
+
+Logística también está desplegado en Render: https://tp-anual-dsi-grupo4-1.onrender.com/swagger-ui/index.html (el servicio puede estar pausado para reducir consumos).
+
+Cada especificación también se puede leer como página HTML en `html/<servicio>.html`, que se abre con cualquier navegador sin levantar nada.
+
+## Qué cubre cada API
+
+- **Donaciones**: personas donantes (humanas y jurídicas, con importación masiva por CSV), entidades beneficiarias y sus necesidades, carga y segmentación de donaciones, estados y su historial, cálculo de entidades candidatas y asignación, integración con Logística, cuentas de usuario, portales del donante y de la entidad, consultas del panel de administración y datos públicos.
+- **Incentivos**: métricas de actividad de cada donante, misiones, insignias y su visibilidad, ranking mensual y métricas generales del sistema.
+- **Notificaciones**: envío y consulta de notificaciones por email, SMS y WhatsApp. Los demás servicios le envían los eventos de forma asincrónica por RabbitMQ; la API REST permite además enviar y consultar notificaciones directamente.
+- **Logística**: camiones y choferes, recepción de lotes de donaciones, planificación de rutas con un servicio externo (incluida la URL de callback), inicio de rutas, confirmación de entregas por parada con fotos, ubicación de los camiones en tiempo real, seguimiento y eventos logísticos.
+
+En Swagger UI las operaciones están agrupadas por tag (Donantes, Donaciones, Camiones, Rutas, etc.), y cada una tiene un resumen y una descripción de lo que hace.
+
+## Autenticación
+
+Las APIs son *resource servers* de Keycloak (realm `donatrack`). Con `SEGURIDAD_HABILITADA=true`, que es lo que configuran `run-servicios.sh` y `donatrack.sh`, cada request debe llevar un access token en el header `Authorization: Bearer <token>`.
+
+Roles:
+
+| Rol | Quién lo tiene |
+|---|---|
+| `ADMIN` | Personas administradoras de la plataforma |
+| `DONANTE` | Personas donantes, humanas o representantes de una persona jurídica |
+| `BENEFICIARIA` | Representantes de una entidad beneficiaria |
+| `SERVICIO` | Los propios servicios, cuando se llaman entre sí con un token de *client credentials* |
+
+Además del rol, muchos endpoints verifican que el recurso sea del usuario: un donante solo ve sus donaciones y una entidad solo las suyas. Las reglas de cada endpoint están en la clase `SeguridadApiConfig` de cada servicio.
+
+Endpoints públicos (sin token): Swagger y `/v3/api-docs`, `/actuator/health`, `/ping` y `/api/publico/**` de Donaciones, `GET /api/ranking/**` de Incentivos, y el link de seguimiento `GET /api/rutas/{id}/seguimiento` y el callback del planificador de Logística.
+
+Para probar desde Swagger UI: **Authorize** → cliente `swagger-ui`, scope `openid` → iniciar sesión en Keycloak. Swagger envía el token en cada request. El detalle está en [GUIA-LEVANTAR-SERVICIOS.md](../../GUIA-LEVANTAR-SERVICIOS.md#autenticación-en-swagger).
+
+## API GraphQL (Donaciones)
+
+| | |
+|---|---|
+| Endpoint | `POST http://localhost:8080/graphql` |
+| Explorador | http://localhost:8080/graphiql |
+| Esquema | [graphql/donaciones.graphqls](graphql/donaciones.graphqls) |
+
+Las consultas `donaciones` y `entidadesBeneficiarias` requieren rol `ADMIN`, y `misDonaciones` requiere rol `DONANTE`. En GraphiQL el token se carga a mano en la pestaña *Headers*.
+
+## Cómo regenerar esta documentación
+
+La especificación la genera springdoc a partir de las anotaciones del código (`@Tag`, `@Operation`, `@Parameter`, `@Schema`), así que después de cambiar un endpoint hay que volver a exportarla:
+
+```bash
+./donatrack.sh up core
+./docs/api/exportar-api.sh
+```
+
+El script baja la especificación de cada servicio a `openapi/`, copia el esquema GraphQL y, si hay Node.js instalado, genera las colecciones de Postman (`postman/`) y las páginas HTML (`html/`). Con `--sin-extras` solo baja las especificaciones.
+
+Para usar la colección en Postman: **Import** → elegir el `.postman_collection.json` (o directamente el `.yaml`). La URL base queda en la variable `baseUrl` de la colección.

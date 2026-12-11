@@ -11,7 +11,9 @@ import java.util.List;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Choferes", description = "Alta, baja, modificación y consulta de choferes")
 @RestController
 @RequestMapping("/api/choferes")
 public class ChoferController {
@@ -54,7 +56,7 @@ public class ChoferController {
             @ApiResponse(responseCode = "400", description = "Los datos del chofer son inválidos")
     })
     @PutMapping("/{id}")
-    public ChoferDTO actualizar(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer id,
+    public ChoferDTO actualizar(@io.swagger.v3.oas.annotations.Parameter(description = "ID del chofer", example = "1") @PathVariable Integer id,
                                  @Valid @RequestBody ChoferDTO dto) {
         return choferService.actualizar(id, dto);
     }
@@ -67,7 +69,7 @@ public class ChoferController {
     })
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void eliminar(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer id) {
+    public void eliminar(@io.swagger.v3.oas.annotations.Parameter(description = "ID del chofer", example = "1") @PathVariable Integer id) {
         choferService.eliminar(id);
     }
 }

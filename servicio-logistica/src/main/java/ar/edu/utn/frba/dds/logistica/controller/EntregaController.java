@@ -14,7 +14,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 
 import java.time.LocalDate;
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Entregas", description = "Estado de las entregas y reingreso al depósito de las que no se pudieron completar")
 @RestController
 @RequestMapping("/api/entregas")
 public class EntregaController {
@@ -59,7 +61,7 @@ public class EntregaController {
             )
     })
     @GetMapping("/{id}/estado")
-    public EntregaDTO obtenerEstado(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer id) {
+    public EntregaDTO obtenerEstado(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la entrega", example = "1") @PathVariable Integer id) {
         var entrega = entregaRepository.buscarPorId(id);
         return new EntregaDTO(entrega.getIdEntrega(), entrega.getEstadoEntrega());
     }
@@ -83,7 +85,7 @@ public class EntregaController {
             )
     })
     @PostMapping("/{id}/reingresar")
-    public EntregaDTO reingresar(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer id) {
+    public EntregaDTO reingresar(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la entrega", example = "1") @PathVariable Integer id) {
         var entrega = entregaRepository.buscarPorId(id);
         entrega.reingresarADeposito();
         entregaRepository.guardar(entrega); // Mongo no hace dirty checking: se guarda explícitamente

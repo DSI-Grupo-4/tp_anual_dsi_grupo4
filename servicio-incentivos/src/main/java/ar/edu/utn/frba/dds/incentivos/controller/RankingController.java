@@ -15,14 +15,16 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.stream.IntStream;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Ranking", description = "Ranking mensual de personas donantes según las misiones completadas")
 @RestController
 @RequestMapping("/api/ranking")
 public class RankingController {
 
     private final Consultor consultor = Consultor.getInstance();
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener historial", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener el historial de rankings", description = "Devuelve todos los rankings mensuales ya generados.")
     @GetMapping("/historial")
     public List<RankingDTO> obtenerHistorial() {
         return consultor.obtenerHistorialRanking().stream()
@@ -30,7 +32,7 @@ public class RankingController {
                 .toList();
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener ranking de mes", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener el ranking de un mes", description = "Devuelve el ranking generado para el mes de la fecha indicada.")
     @GetMapping("/mes")
     public RankingDTO obtenerRankingDeMes(@io.swagger.v3.oas.annotations.Parameter(description = "Fecha de un mes cuyo ranking esté generado.", example = "2026-09-30") @RequestParam("fecha") LocalDate fecha) {
         return convertirADTO(consultor.obtenerRankingDeMes(fecha));
@@ -56,7 +58,7 @@ public class RankingController {
         return dto;
     }
 
-    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener ultimo", description = "Usar los IDs devueltos por las operaciones de alta. Los datos de prueba se mantienen en memoria.")
+    @io.swagger.v3.oas.annotations.Operation(summary = "Obtener el último ranking cerrado", description = "Devuelve las posiciones del último ranking mensual generado.")
     @GetMapping("/ultimo")
     public List<RankingPosicionDTO> obtenerUltimo() {
         Ranking ranking = consultor.obtenerUltimoRanking();

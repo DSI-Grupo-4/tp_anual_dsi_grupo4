@@ -12,6 +12,12 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
                         tokenUrl = "${donatrack.seguridad.keycloak-url}/realms/donatrack/protocol/openid-connect/token",
                         scopes = @io.swagger.v3.oas.annotations.security.OAuthScope(name = "openid", description = "Cuenta de DonaTrack"))))
 @io.swagger.v3.oas.annotations.OpenAPIDefinition(
+        info = @io.swagger.v3.oas.annotations.info.Info(
+                title = "DonaTrack - Servicio de Notificaciones",
+                version = "1.0",
+                description = "Envío de notificaciones por email, SMS y WhatsApp, según el medio de contacto de cada destinatario, y "
+                        + "registro de las notificaciones enviadas. Los demás servicios le envían los eventos de forma asincrónica a "
+                        + "través de una cola de mensajes; esta API permite además enviar y consultar notificaciones directamente."),
         security = @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "keycloak", scopes = "openid"))
 public class NotificacionesServiceApplication {
 

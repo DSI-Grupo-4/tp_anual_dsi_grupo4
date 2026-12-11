@@ -12,7 +12,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
+@Tag(name = "Rutas", description = "Consulta e inicio de las rutas planificadas y página de seguimiento")
 @RestController
 @RequestMapping("/api/rutas")
 public class RutaController {
@@ -57,7 +59,7 @@ public class RutaController {
             )
     })
     @GetMapping("/{id}")
-    public Ruta obtenerRuta(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer id) {
+    public Ruta obtenerRuta(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la ruta", example = "1") @PathVariable Integer id) {
         return gestorRutas.buscarPorId(id);
     }
 
@@ -82,7 +84,7 @@ public class RutaController {
     // el chofer informa el comienzo de su recorrido
     @org.springframework.transaction.annotation.Transactional
     @PostMapping("/{id}/iniciar")
-    public Ruta iniciarRuta(@io.swagger.v3.oas.annotations.Parameter(description = "Reemplazar por un ID existente devuelto por el alta o listado.", example = "1") @PathVariable Integer id) {
+    public Ruta iniciarRuta(@io.swagger.v3.oas.annotations.Parameter(description = "ID de la ruta", example = "1") @PathVariable Integer id) {
         Ruta ruta = gestorRutas.buscarPorId(id);
         ruta.iniciarRuta();
         ruta.getParadas().forEach(p -> p.getEntregas().forEach(e ->

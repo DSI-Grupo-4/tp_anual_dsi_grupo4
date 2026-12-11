@@ -24,8 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Duration;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Subida y descarga de las fotos de las entregas (se guardan en MongoDB con GridFS). */
+@Tag(name = "Fotos de entrega", description = "Subida y descarga de las fotos que respaldan una entrega")
 @RestController
 @RequestMapping("/api/fotos")
 public class FotoController {

@@ -17,11 +17,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Consultas de seguimiento que no entregan la ruta completa.
  * GET /api/rutas sigue siendo de administración.
  */
+@Tag(name = "Seguimiento", description = "Consultas de seguimiento acotadas a lo que puede ver cada entidad beneficiaria o donante")
 @RestController
 public class SeguimientoConsultaController {
 

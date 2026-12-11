@@ -13,6 +13,13 @@ import org.springframework.scheduling.annotation.EnableScheduling;
                         tokenUrl = "${donatrack.seguridad.keycloak-url}/realms/donatrack/protocol/openid-connect/token",
                         scopes = @io.swagger.v3.oas.annotations.security.OAuthScope(name = "openid", description = "Cuenta de DonaTrack"))))
 @io.swagger.v3.oas.annotations.OpenAPIDefinition(
+        info = @io.swagger.v3.oas.annotations.info.Info(
+                title = "DonaTrack - Servicio de Logística",
+                version = "1.0",
+                description = "Gestión de la flota de camiones y choferes, recepción de lotes de donaciones a entregar, planificación de "
+                        + "rutas mediante un servicio externo (con URL de callback), inicio de rutas, confirmación de entregas por "
+                        + "parada con fotos, ubicación de los camiones en tiempo real y seguimiento de las rutas. Los eventos "
+                        + "logísticos quedan disponibles para que los consuma el servicio de donaciones."),
         security = @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "keycloak", scopes = "openid"))
 @EnableScheduling
 public class ServicioLogisticaApplication {

@@ -21,12 +21,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Donaciones de un donante, para su portal (Persona 4). A diferencia de
  * /api/administracion/donaciones, el donante es parte de la ruta: cuando exista
  * autenticación (Persona 2), alcanza con verificar que {id} sea el del usuario.
  */
+@Tag(name = "Portal del donante", description = "Consultas de una persona donante sobre sus propias donaciones y los camiones que las trasladan")
 @RestController
 @RequestMapping("/api/donantes/{id}/donaciones")
 public class DonacionesDelDonanteController {

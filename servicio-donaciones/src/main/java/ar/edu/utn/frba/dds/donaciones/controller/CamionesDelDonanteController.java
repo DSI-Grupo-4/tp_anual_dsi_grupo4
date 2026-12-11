@@ -13,11 +13,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Camiones que llevan donaciones en traslado de este donante. Logística no
  * conoce al donante: la lista de ids sale de acá, donde el dueño está verificado.
  */
+@Tag(name = "Portal del donante", description = "Consultas de una persona donante sobre sus propias donaciones y los camiones que las trasladan")
 @RestController
 @RequestMapping("/api/donantes/{id}/camiones")
 public class CamionesDelDonanteController {

@@ -9,8 +9,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** Simulador de la demo: mueve el camión de una ruta en curso hacia su próxima parada. */
+@Tag(name = "Simulación", description = "Herramienta de demostración que avanza el camión de una ruta en curso hacia su próxima parada")
 @RestController
 @RequestMapping("/api/rutas/{idRuta}")
 public class SimuladorController {
