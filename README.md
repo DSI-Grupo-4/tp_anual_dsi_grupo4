@@ -53,6 +53,12 @@
 │       ├── notificaciones.txt
 │       └── pdf
 ├── docker-compose.integration.yml
+├── docs
+│   └── api
+│       ├── README.md
+│       ├── exportar-api.sh
+│       ├── graphql
+│       └── openapi
 ├── donatrack.ps1
 ├── donatrack.sh
 ├── endpoints.md
@@ -167,7 +173,7 @@
     └── systemd
         └── donatrack-supervisor.service
 
-59 directories, 93 files
+63 directories, 95 files
 ```
 <!-- TREE_END -->
 
