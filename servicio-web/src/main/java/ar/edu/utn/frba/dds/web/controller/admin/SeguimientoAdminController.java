@@ -1,5 +1,6 @@
 package ar.edu.utn.frba.dds.web.controller.admin;
 
+import ar.edu.utn.frba.dds.web.client.donaciones.DonacionesClient;
 import ar.edu.utn.frba.dds.web.client.logistica.RutaApi;
 import ar.edu.utn.frba.dds.web.client.logistica.RutasClient;
 import ar.edu.utn.frba.dds.web.client.logistica.SimulacionApi;
@@ -41,14 +42,17 @@ public class SeguimientoAdminController {
     private final MarcadoresSeguimiento marcadores;
     private final NombresEntidades nombres;
     private final MessageSource mensajes;
+    private final DonacionesClient donaciones;
 
     public SeguimientoAdminController(RutasClient rutas, SeguimientoService seguimiento, MarcadoresSeguimiento marcadores,
-                                      NombresEntidades nombres, MessageSource mensajes) {
+                                      NombresEntidades nombres, MessageSource mensajes,
+                                      DonacionesClient donaciones) {
         this.rutas = rutas;
         this.seguimiento = seguimiento;
         this.marcadores = marcadores;
         this.nombres = nombres;
         this.mensajes = mensajes;
+        this.donaciones = donaciones;
     }
 
     @GetMapping
@@ -88,6 +92,21 @@ public class SeguimientoAdminController {
     @ResponseBody
     public List<Marcador> ubicacionesDeRuta(@PathVariable Integer id) {
         return marcadores.deRuta(rutas.ruta(id), nombres.porId());
+    }
+
+    /**
+     * Manda a Logística las asignaciones confirmadas que todavía no viajaron, sin esperar al
+     * cron de la madrugada. Va antes de planificar: si no hay entregas, no hay rutas que armar.
+     */
+    @PostMapping("/enviar-pendientes")
+    public String enviarPendientes(RedirectAttributes attrs) {
+        try {
+            donaciones.enviarPendientesALogistica();
+            Toasts.info(attrs, texto("logistica.seguimiento.toast.envio-ejecutado"));
+        } catch (BackendRechazoException e) {
+            Toasts.error(attrs, e.getMessage());
+        }
+        return "redirect:" + LISTA;
     }
 
     @PostMapping("/{id}/iniciar")

@@ -48,6 +48,14 @@ public class DonacionesClient {
                 .retrieve().body(new ParameterizedTypeReference<>() { });
     }
 
+    /**
+     * POST /api/logistica/enviar-pendientes: manda al broker, por lotes, las asignaciones ya
+     * confirmadas. Donaciones lo corre solo de madrugada; esto es para no esperar al cron.
+     */
+    public void enviarPendientesALogistica() {
+        http.post().uri("/api/logistica/enviar-pendientes").retrieve().toBodilessEntity();
+    }
+
     /** POST /api/cuentas/vincular: asocia la cuenta del token con el donante o las entidades de su email. */
     public Vinculacion vincularCuenta() {
         return http.post().uri("/api/cuentas/vincular").retrieve().body(Vinculacion.class);
