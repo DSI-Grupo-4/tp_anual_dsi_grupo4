@@ -51,8 +51,9 @@ public class PlanificadorController {
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Plan registrado correctamente"),
-            @ApiResponse(responseCode = "400", description = "El plan es inválido (estructura o ids inexistentes)"),
-            @ApiResponse(responseCode = "409", description = "Alguna entrega indicada ya no está disponible para planificar")
+            @ApiResponse(responseCode = "400", description = "El plan es inválido: falta un dato obligatorio o una entrega aparece más de una vez"),
+            @ApiResponse(responseCode = "404", description = "No existe alguna de las entregas, camiones o choferes indicados"),
+            @ApiResponse(responseCode = "409", description = "Alguna entrega indicada ya no está disponible para planificar. No se registra ninguna ruta del plan")
     })
     @PostMapping("/callback")
     public List<Ruta> callback(@Valid @RequestBody PlanExternoDTO plan) {

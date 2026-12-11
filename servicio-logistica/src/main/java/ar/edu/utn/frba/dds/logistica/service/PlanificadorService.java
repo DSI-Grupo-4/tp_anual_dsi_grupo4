@@ -11,6 +11,7 @@ import ar.edu.utn.frba.dds.logistica.repository.EntregaRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -60,37 +61,54 @@ public class PlanificadorService {
      * no le importe de dónde salió el plan.
      */
     public List<Ruta> registrarPlanExterno(PlanExternoDTO plan) {
-        List<Ruta> rutasRegistradas = new ArrayList<>();
+        // Primero se valida el plan completo y recién después se registra: si una entrega de la
+        // última ruta no está disponible, no tiene que quedar guardada ninguna de las anteriores.
+        List<RutaValidada> rutasValidadas = new ArrayList<>();
+        Set<Integer> entregasDelPlan = new HashSet<>();
 
         for (RutaPlanificadaDTO rutaDTO : plan.getRutas()) {
             Camion camion = camionService.buscar(rutaDTO.getIdCamion());
             Chofer chofer = rutaDTO.getIdChofer() != null ? choferService.buscar(rutaDTO.getIdChofer()) : null;
 
-            List<Parada> paradas = new ArrayList<>();
-            int numeroParada = 1; // posición dentro de la ruta; el id real lo asigna la base
+            List<List<Entrega>> entregasPorParada = new ArrayList<>();
             for (ParadaPlanificadaDTO paradaDTO : rutaDTO.getParadas()) {
-                List<Entrega> entregas = paradaDTO.getEntregasIds().stream()
-                        .map(entregaRepository::buscarPorId)
-                        .toList();
-                for (Entrega entrega : entregas) {
+                List<Entrega> entregas = new ArrayList<>();
+                for (Integer idEntrega : paradaDTO.getEntregasIds()) {
+                    if (!entregasDelPlan.add(idEntrega)) {
+                        throw new IllegalArgumentException(
+                                "La entrega " + idEntrega + " aparece más de una vez en el plan");
+                    }
+                    Entrega entrega = entregaRepository.buscarPorId(idEntrega);
                     if (!ASIGNABLES.contains(entrega.getEstadoEntrega())) {
                         throw new IllegalStateException(
                                 "La entrega " + entrega.getIdEntrega() + " no está disponible para planificar (estado "
                                         + entrega.getEstadoEntrega() + ")");
                     }
+                    entregas.add(entrega);
                 }
-                Entrega primera = entregas.get(0);
-                Parada parada = new Parada(numeroParada++, primera.getIdEntidadBeneficiariaAsociada(),
-                        primera.getDireccionDestino(), entregas);
-                entregas.forEach(e -> e.asignarARuta(camion));
-                paradas.add(parada);
+                entregasPorParada.add(entregas);
             }
+            rutasValidadas.add(new RutaValidada(camion, chofer, entregasPorParada));
+        }
 
-            rutasRegistradas.add(gestorRutas.registrarRutaExterna(camion, chofer, paradas));
+        List<Ruta> rutasRegistradas = new ArrayList<>();
+        for (RutaValidada rutaValidada : rutasValidadas) {
+            List<Parada> paradas = new ArrayList<>();
+            int numeroParada = 1; // posición dentro de la ruta; el id real lo asigna la base
+            for (List<Entrega> entregas : rutaValidada.entregasPorParada()) {
+                Entrega primera = entregas.get(0);
+                paradas.add(new Parada(numeroParada++, primera.getIdEntidadBeneficiariaAsociada(),
+                        primera.getDireccionDestino(), entregas));
+                entregas.forEach(e -> e.asignarARuta(rutaValidada.camion()));
+            }
+            rutasRegistradas.add(gestorRutas.registrarRutaExterna(rutaValidada.camion(), rutaValidada.chofer(), paradas));
         }
 
         emitirRutaPlanificada(rutasRegistradas);
         return rutasRegistradas;
+    }
+
+    private record RutaValidada(Camion camion, Chofer chofer, List<List<Entrega>> entregasPorParada) {
     }
 
     // emitimos evento por cada ruta planificada, para que Donaciones lo consuma vía GET
