@@ -6,10 +6,10 @@ DonaTrack expone cuatro servicios con API REST, documentados con OpenAPI 3 (Swag
 
 | Servicio | Puerto | Swagger UI | Especificación OpenAPI | Colección de Postman |
 |---|---|---|---|---|
-| Donaciones | 8080 | http://localhost:8080/swagger-ui.html | [openapi/donaciones.yaml](openapi/donaciones.yaml) | [postman/donaciones.postman_collection.json](postman/donaciones.postman_collection.json) |
-| Incentivos | 8081 | http://localhost:8081/swagger-ui/index.html | [openapi/incentivos.yaml](openapi/incentivos.yaml) | [postman/incentivos.postman_collection.json](postman/incentivos.postman_collection.json) |
-| Notificaciones | 8082 | http://localhost:8082/swagger-ui/index.html | [openapi/notificaciones.yaml](openapi/notificaciones.yaml) | [postman/notificaciones.postman_collection.json](postman/notificaciones.postman_collection.json) |
-| Logística | 8083 | http://localhost:8083/swagger-ui/index.html | [openapi/logistica.yaml](openapi/logistica.yaml) | [postman/logistica.postman_collection.json](postman/logistica.postman_collection.json) |
+| Donaciones | 8080 | http://localhost:8080/swagger-ui.html | [openapi/donaciones.json](openapi/donaciones.json) | [postman/donaciones.postman_collection.json](postman/donaciones.postman_collection.json) |
+| Incentivos | 8081 | http://localhost:8081/swagger-ui/index.html | [openapi/incentivos.json](openapi/incentivos.json) | [postman/incentivos.postman_collection.json](postman/incentivos.postman_collection.json) |
+| Notificaciones | 8082 | http://localhost:8082/swagger-ui/index.html | [openapi/notificaciones.json](openapi/notificaciones.json) | [postman/notificaciones.postman_collection.json](postman/notificaciones.postman_collection.json) |
+| Logística | 8083 | http://localhost:8083/swagger-ui/index.html | [openapi/logistica.json](openapi/logistica.json) | [postman/logistica.postman_collection.json](postman/logistica.postman_collection.json) |
 
 Logística también está desplegado en Render: https://tp-anual-dsi-grupo4-1.onrender.com/swagger-ui/index.html (el servicio puede estar pausado para reducir consumos).
 
@@ -64,4 +64,4 @@ La especificación la genera springdoc a partir de las anotaciones del código (
 
 El script baja la especificación de cada servicio a `openapi/`, copia el esquema GraphQL y, si hay Node.js instalado, genera las colecciones de Postman (`postman/`) y las páginas HTML (`html/`). Con `--sin-extras` solo baja las especificaciones.
 
-Para usar la colección en Postman: **Import** → elegir el `.postman_collection.json` (o directamente el `.yaml`). La URL base queda en la variable `baseUrl` de la colección.
+Para usar la colección en Postman: **Import** → elegir el `.postman_collection.json` (o directamente el `.json` de `openapi/`). La URL base queda en la variable `baseUrl` de la colección.
