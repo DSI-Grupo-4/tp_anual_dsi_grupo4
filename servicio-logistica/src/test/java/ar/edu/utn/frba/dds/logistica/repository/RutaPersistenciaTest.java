@@ -7,13 +7,16 @@ import ar.edu.utn.frba.dds.logistica.domain.rutas.Entrega;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.EstadoCamion;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.EstadoEntrega;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.FotoEntrega;
+import ar.edu.utn.frba.dds.logistica.domain.rutas.GestorRutas;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.Parada;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.Provincia;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.Ruta;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MongoDBContainer;
@@ -49,6 +52,19 @@ class RutaPersistenciaTest {
     private CamionRepository camionRepository;
     @Autowired
     private MongoTemplate mongoTemplate;
+    @Autowired
+    private GestorRutas gestorRutas;
+
+    /**
+     * Los tres tests comparten el contenedor, asi que cada uno arranca con las colecciones vacias.
+     * Sin esto, el segundo en reinsertar una patente choca con el indice unico de camiones.
+     * Se borran los documentos y no las colecciones para no perder los indices que crea el arranque.
+     */
+    @BeforeEach
+    void vaciarColecciones() {
+        List.of("rutas", "entregas", "camiones", "secuencias")
+                .forEach(coleccion -> mongoTemplate.remove(new Query(), coleccion));
+    }
 
     private Direccion direccion() {
         return new Direccion("Falsa", "123", new Ciudad("CABA", new Provincia("Buenos Aires")));
@@ -61,7 +77,10 @@ class RutaPersistenciaTest {
         Parada parada = new Parada(1, 10, direccion(), List.of(e1, e2));
         e1.asignarARuta(camion);
         e2.asignarARuta(camion);
-        return rutaRepository.save(new Ruta(null, camion, null, LocalDate.now().plusDays(1), List.of(parada)));
+        // Por GestorRutas y no por el repositorio: construir la Ruta deja el camion ASIGNADO en
+        // memoria, y como Mongo no cascadea DBRef, guardar() es quien persiste camion y entregas
+        // antes de la ruta. Guardando la ruta sola, el camion quedaria DISPONIBLE en la base.
+        return gestorRutas.guardar(new Ruta(null, camion, null, LocalDate.now().plusDays(1), List.of(parada)));
     }
 
     @Test
