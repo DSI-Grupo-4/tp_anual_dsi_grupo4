@@ -40,7 +40,7 @@
  .admin-cabecera .admin-acciones,.admin-filtros > button { width:100%; }
  .admin-contenido .control { min-width:0; }
 }
-/* Picker de sede (D-042): más chico que el mapa público, es solo para marcar un punto. */
+/* Picker de sede: más chico que el mapa público, es solo para marcar un punto. */
 .mapa-sede {
   height:16rem;
   margin:var(--espacio-2) 0;

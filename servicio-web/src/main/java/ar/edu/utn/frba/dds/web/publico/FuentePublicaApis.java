@@ -86,7 +86,10 @@ public class FuentePublicaApis implements FuentePublica {
     public PaginaFotos fotos(int pagina, int tamanio) {
         // Sin try: si Logística no responde, la galería no tiene nada que mostrar → página 503.
         // El endpoint ya entrega solo entregas ENTREGADA con foto válida, de la más reciente a la más antigua.
-        List<EntregaPublicaApi> entregadas = logistica.entregasPublicas(MAX_FOTOS_GALERIA);
+        // Con el token de servicio, como el resto de las consultas públicas: la galería no depende
+        // de quién mira, y una sesión vencida no puede mandar al login desde una página pública.
+        List<EntregaPublicaApi> entregadas =
+                CredencialesKeycloak.comoServicio(() -> logistica.entregasPublicas(MAX_FOTOS_GALERIA));
         if (entregadas.isEmpty()) {
             return new PaginaFotos(List.of(), 1, 1, 0);
         }

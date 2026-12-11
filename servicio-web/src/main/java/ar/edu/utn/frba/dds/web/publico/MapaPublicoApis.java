@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Entregas realizadas con la sede de la entidad ubicada en el mapa (D-042). Sale de
+ * Entregas realizadas con la sede de la entidad ubicada en el mapa. Sale de
  * GET /api/publico/entregas (Logística), con el nombre de la entidad y la descripción
  * de la donación de GET /api/entidades y /api/donaciones (Donaciones).
  */

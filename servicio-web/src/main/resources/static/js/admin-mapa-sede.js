@@ -1,5 +1,5 @@
 /*
- * Picker de sede del formulario de entidad (D-042). Un clic en el mapa escribe
+ * Picker de sede del formulario de entidad. Un clic en el mapa escribe
  * latitud/longitud en los inputs numéricos; esos inputs también se pueden
  * editar a mano, con o sin el mapa.
  */

@@ -53,7 +53,7 @@ public class EntidadBeneficiaria {
     })
     private Direccion direccion;
 
-    // Coordenadas de la sede, cargadas con un clic en el mapa (D-042). No son parte de
+    // Coordenadas de la sede, cargadas con un clic en el mapa. No son parte de
     // Direccion porque esa clase también la usa PersonaHumana, y la dirección de un
     // donante humano nunca se pinea en un mapa público.
     @Column(name = "dir_latitud")

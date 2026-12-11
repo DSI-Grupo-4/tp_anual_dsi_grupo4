@@ -269,7 +269,7 @@ public class DonacionService {
         dto.setEntidadBeneficiariaAsociadaID(entidadBeneficiaria.getId().intValue());
         DireccionDTO direccionDestino = convertirDireccionADTO(entidadBeneficiaria.getDireccion());
         if (direccionDestino != null) {
-            // Coordenadas de la sede (D-042): Logística las guarda y las usa para el mapa público.
+            // Coordenadas de la sede: Logística las guarda y las usa para el mapa público.
             direccionDestino.setLatitud(entidadBeneficiaria.getLatitudSede());
             direccionDestino.setLongitud(entidadBeneficiaria.getLongitudSede());
         }

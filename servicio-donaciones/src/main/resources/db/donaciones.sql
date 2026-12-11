@@ -119,7 +119,7 @@ CREATE TABLE entidad_beneficiaria (
   dir_numero           VARCHAR(20) NULL,
   dir_ciudad           VARCHAR(100) NULL,
   dir_provincia        VARCHAR(100) NULL,
-  -- Coordenadas de la sede, cargadas con un clic en el mapa (D-042). Nulas
+  -- Coordenadas de la sede, cargadas con un clic en el mapa. Nulas
   -- hasta que se marquen; nunca se piden para un donante humano.
   dir_latitud          DOUBLE NULL,
   dir_longitud         DOUBLE NULL,

@@ -183,7 +183,7 @@ public class EntidadBeneficiariaService {
         return dto;
     }
 
-    /** Coordenadas de la sede (D-042): no son parte de Direccion, ver EntidadBeneficiaria. */
+    /** Coordenadas de la sede: no son parte de Direccion, ver EntidadBeneficiaria. */
     private static void aplicarCoordenadas(EntidadBeneficiaria entidad, DireccionDTO direccionDTO) {
         entidad.setLatitudSede(direccionDTO == null ? null : direccionDTO.getLatitud());
         entidad.setLongitudSede(direccionDTO == null ? null : direccionDTO.getLongitud());
