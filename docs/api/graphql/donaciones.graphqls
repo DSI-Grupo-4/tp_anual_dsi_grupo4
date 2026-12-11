@@ -1,0 +1,126 @@
+"Consultas con filtros opcionales y selección de campos. Con la seguridad habilitada, cada una exige su rol."
+type Query {
+    "Solo ADMIN. Todos los filtros son opcionales y se combinan con AND. Páginas desde 0, tamaño entre 1 y 100."
+    donaciones(
+        estado: EstadoTrack
+        categoria: Categoria
+        subcategoria: Subcategoria
+        page: Int! = 0
+        size: Int! = 20
+    ): PaginaDonaciones!
+
+    "Solo DONANTE. Las donaciones del donante del token: no se recibe ningún id desde el cliente."
+    misDonaciones(
+        estado: EstadoTrack
+        categoria: Categoria
+        subcategoria: Subcategoria
+        page: Int! = 0
+        size: Int! = 20
+    ): PaginaDonaciones!
+
+    "Solo ADMIN. q busca en razón social y descripción; activa filtra por baja lógica (sin valor: todas)."
+    entidadesBeneficiarias(
+        q: String
+        activa: Boolean
+        page: Int! = 0
+        size: Int! = 20
+    ): PaginaEntidades!
+}
+
+type PaginaEntidades {
+    content: [EntidadBeneficiaria!]!
+    totalElements: Int!
+    totalPages: Int!
+    number: Int!
+}
+
+"Sin medios de contacto, representantes ni dirección: no se exponen datos personales."
+type EntidadBeneficiaria {
+    id: ID!
+    activa: Boolean
+    descripcion: String
+    personaJuridica: PersonaJuridica
+    "Se consulta una sola vez para todas las entidades de la página, y solo si se pide este campo."
+    necesidades: [Necesidad!]!
+}
+
+type PersonaJuridica {
+    razonSocial: String
+    tipo: String
+    rubro: String
+}
+
+type Necesidad {
+    id: ID!
+    tipo: String
+    descripcion: String
+    subcategoria: Subcategoria
+    unidadMedida: UnidadMedida
+    cantidadRequerida: Float
+    cantidadRecibida: Float
+    satisfecha: Boolean
+    periodicidad: String
+    tipoExtraordinario: String
+}
+
+type PaginaDonaciones {
+    content: [Donacion!]!
+    totalElements: Int!
+    totalPages: Int!
+    number: Int!
+}
+
+type Donacion {
+    id: ID!
+    fechaCreacion: String
+    donanteId: ID
+    entidadBeneficiariaId: ID
+    descripcionItem: String
+    cantidadAsignada: Float
+    categoria: Categoria
+    subcategoria: Subcategoria
+    unidadMedida: UnidadMedida
+    estadoActual: EstadoTrack
+}
+
+enum EstadoTrack {
+    EN_DEPOSITO
+    ASIGNACION_REALIZADA
+    LISTA_PARA_ENTREGAR
+    EN_TRASLADO
+    ENTREGADA
+    ENTREGA_FALLIDA
+    VENCIDA
+}
+
+enum Categoria {
+    ALIMENTOS
+    MOBILIARIO
+    VESTIMENTA
+}
+
+enum Subcategoria {
+    SILLA
+    MESA
+    BANCO
+    COLCHON
+    FIDEOS_SECOS
+    ARROZ
+    LEGUMBRES_SECAS
+    ACEITE_VEGETAL
+    TOMATE
+    FRUTA
+    CAMPERA
+    REMERA
+    PANTALON
+    ROPA_INFANTIL
+    FRAZADA
+}
+
+enum UnidadMedida {
+    UNIDAD
+    KILOGRAMO
+    CAJA
+    PAQUETE
+    LITRO
+}
