@@ -60,28 +60,33 @@ $pidSupervisor = Join-Path $dirPids "supervisor.pid"
 # Una sola fuente de verdad: de aca salen las categorias, la resolucion de
 # nombres, el orden de arranque y el de apagado. Agregar un componente es
 # agregar una linea. Tiene que coincidir con el de donatrack.sh.
+#
+# enlace: que abrir en el navegador. "" = http://localhost:<puerto>; una ruta
+# (/algo) la cuelga de ese puerto; una URL entera se usa tal cual (sirve cuando
+# la consola web no esta en el puerto del servicio); $null = no se atiende por
+# navegador y se muestra la direccion de conexion.
 # ---------------------------------------------------------------------------
 $catalogo = [ordered]@{
-    mysql          = @{ cat = "infra"; donde = "compose-app";  puerto = 3306;  deps = @() }
-    mongo          = @{ cat = "infra"; donde = "compose-app";  puerto = 27017; deps = @() }
-    rabbitmq       = @{ cat = "infra"; donde = "compose-app";  puerto = 5672;  deps = @() }
-    mailpit        = @{ cat = "infra"; donde = "compose-app";  puerto = 8025;  deps = @() }
-    adminer        = @{ cat = "infra"; donde = "compose-app";  puerto = 8090;  deps = @() }
-    n8n            = @{ cat = "infra"; donde = "compose-app";  puerto = 5678;  deps = @() }
-    keycloak       = @{ cat = "infra"; donde = "compose-auth"; puerto = 8180;  deps = @("mysql") }
-    prometheus     = @{ cat = "obs";   donde = "compose-obs";  puerto = 9090;  deps = @() }
-    alertmanager   = @{ cat = "obs";   donde = "compose-obs";  puerto = 9093;  deps = @() }
-    blackbox       = @{ cat = "obs";   donde = "compose-obs";  puerto = 9115;  deps = @() }
-    loki           = @{ cat = "obs";   donde = "compose-obs";  puerto = 3100;  deps = @() }
-    tempo          = @{ cat = "obs";   donde = "compose-obs";  puerto = 3200;  deps = @() }
-    alloy          = @{ cat = "obs";   donde = "compose-obs";  puerto = $null; deps = @("loki") }
-    grafana        = @{ cat = "obs";   donde = "compose-obs";  puerto = 3000;  deps = @("prometheus", "loki", "tempo") }
-    donaciones     = @{ cat = "core";  donde = "java";         puerto = 8080;  deps = @("mysql", "rabbitmq") }
-    incentivos     = @{ cat = "core";  donde = "java";         puerto = 8081;  deps = @("mysql", "rabbitmq") }
-    notificaciones = @{ cat = "core";  donde = "java";         puerto = 8082;  deps = @("mysql", "rabbitmq", "mailpit") }
-    logistica      = @{ cat = "core";  donde = "java";         puerto = 8083;  deps = @("mongo") }
-    web            = @{ cat = "core";  donde = "java";         puerto = 8085;  deps = @() }
-    supervisor     = @{ cat = "super"; donde = "java-super";   puerto = $null; deps = @() }
+    mysql          = @{ cat = "infra"; donde = "compose-app";  puerto = 3306;  deps = @(); enlace = $null }
+    mongo          = @{ cat = "infra"; donde = "compose-app";  puerto = 27017; deps = @(); enlace = $null }
+    rabbitmq       = @{ cat = "infra"; donde = "compose-app";  puerto = 5672;  deps = @(); enlace = "http://localhost:15672" }
+    mailpit        = @{ cat = "infra"; donde = "compose-app";  puerto = 8025;  deps = @(); enlace = "" }
+    adminer        = @{ cat = "infra"; donde = "compose-app";  puerto = 8090;  deps = @(); enlace = "" }
+    n8n            = @{ cat = "infra"; donde = "compose-app";  puerto = 5678;  deps = @(); enlace = "" }
+    keycloak       = @{ cat = "infra"; donde = "compose-auth"; puerto = 8180;  deps = @("mysql"); enlace = "" }
+    prometheus     = @{ cat = "obs";   donde = "compose-obs";  puerto = 9090;  deps = @(); enlace = "" }
+    alertmanager   = @{ cat = "obs";   donde = "compose-obs";  puerto = 9093;  deps = @(); enlace = "" }
+    blackbox       = @{ cat = "obs";   donde = "compose-obs";  puerto = 9115;  deps = @(); enlace = "" }
+    loki           = @{ cat = "obs";   donde = "compose-obs";  puerto = 3100;  deps = @(); enlace = $null }
+    tempo          = @{ cat = "obs";   donde = "compose-obs";  puerto = 3200;  deps = @(); enlace = $null }
+    alloy          = @{ cat = "obs";   donde = "compose-obs";  puerto = $null; deps = @("loki"); enlace = $null }
+    grafana        = @{ cat = "obs";   donde = "compose-obs";  puerto = 3000;  deps = @("prometheus", "loki", "tempo"); enlace = "" }
+    donaciones     = @{ cat = "core";  donde = "java";         puerto = 8080;  deps = @("mysql", "rabbitmq"); enlace = "/swagger-ui.html" }
+    incentivos     = @{ cat = "core";  donde = "java";         puerto = 8081;  deps = @("mysql", "rabbitmq"); enlace = "/swagger-ui.html" }
+    notificaciones = @{ cat = "core";  donde = "java";         puerto = 8082;  deps = @("mysql", "rabbitmq", "mailpit"); enlace = "/swagger-ui/index.html" }
+    logistica      = @{ cat = "core";  donde = "java";         puerto = 8083;  deps = @("mongo"); enlace = "/swagger-ui/index.html" }
+    web            = @{ cat = "core";  donde = "java";         puerto = 8085;  deps = @(); enlace = "" }
+    supervisor     = @{ cat = "super"; donde = "java-super";   puerto = $null; deps = @(); enlace = $null }
 }
 
 # Orden de arranque: infra, observabilidad, core, supervisor. Web al final de
@@ -99,6 +104,27 @@ function Categoria([string]$n)  { return $catalogo[$n].cat }
 function Donde([string]$n)      { return $catalogo[$n].donde }
 function Puerto([string]$n)     { return $catalogo[$n].puerto }
 function Deps([string]$n)       { return $catalogo[$n].deps }
+
+# Direccion para abrir en el navegador, ya lista para clickear. Cadena vacia si
+# el componente no se atiende por HTTP: ahi no sirve un enlace.
+function Enlace([string]$n) {
+    $crudo = $catalogo[$n].enlace
+    $p = $catalogo[$n].puerto
+    if ($null -eq $crudo) { return "" }
+    if ($crudo -like "http*") { return $crudo }
+    if (-not $p) { return "" }
+    return "http://localhost:$p$crudo"
+}
+
+# Que mostrar al lado del nombre: el enlace si se puede abrir, y si no la
+# direccion de conexion (mysql, mongo) o nada (alloy, supervisor).
+function DireccionDe([string]$n) {
+    $u = Enlace $n
+    if ($u) { return $u }
+    $p = $catalogo[$n].puerto
+    if ($p) { return "localhost:$p" }
+    return ""
+}
 
 function DeCategoria([string]$cat) {
     return @($catalogo.Keys | Where-Object { $catalogo[$_].cat -eq $cat })
@@ -380,7 +406,7 @@ function LevantarServicio([string]$n) {
 
     $existente = PidDe $n
     if ($existente) {
-        Write-Host "==> $nombre ya esta corriendo (PID $existente, puerto $(Puerto $n))"
+        Write-Host "==> $nombre ya esta corriendo (PID $existente) $(DireccionDe $n)"
         return $true
     }
 
@@ -399,7 +425,7 @@ function LevantarServicio([string]$n) {
         if (-not $jar) { Write-Warning "Sigue sin haber jar de $nombre."; return $false }
     }
 
-    Write-Host "==> Levantando $nombre en el puerto $(Puerto $n)..."
+    Write-Host "==> Levantando $nombre en $(DireccionDe $n)..."
     New-Item -ItemType Directory -Path $dirPids -Force | Out-Null
     New-Item -ItemType Directory -Path $dirLogs -Force | Out-Null
 
@@ -614,10 +640,7 @@ function AccionStatus([string[]]$pedidos) {
                 "detenido" { $etiqueta = "[DETENIDO]" }
                 "enfermo"  { $etiqueta = "[ENFERMO] " }
             }
-            $p = Puerto $c
-            $sufijo = ""
-            if ($p) { $sufijo = "puerto $p" }
-            Write-Host ("  {0} {1,-16} {2}" -f $etiqueta, $c, $sufijo)
+            Write-Host ("  {0} {1,-16} {2}" -f $etiqueta, $c, (DireccionDe $c))
         }
     }
     if ((SupervisorVivo) -and ($objetivos -contains "supervisor")) {

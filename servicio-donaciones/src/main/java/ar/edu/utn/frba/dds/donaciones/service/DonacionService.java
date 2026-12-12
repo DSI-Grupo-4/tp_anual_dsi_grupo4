@@ -265,10 +265,15 @@ public class DonacionService {
     private DonacionPendienteDTO convertirAPendienteDTO(Donacion donacion) {
         DonacionPendienteDTO dto = new DonacionPendienteDTO();
         dto.setIdDonacion(donacion.getId().intValue());
-        dto.setEntidadBeneficiariaAsociadaID(
-                donacion.getEntidadBeneficiaria().getId().intValue());
-        dto.setDireccionDestino(
-                convertirDireccionADTO(donacion.getEntidadBeneficiaria().getDireccion()));
+        var entidadBeneficiaria = donacion.getEntidadBeneficiaria();
+        dto.setEntidadBeneficiariaAsociadaID(entidadBeneficiaria.getId().intValue());
+        DireccionDTO direccionDestino = convertirDireccionADTO(entidadBeneficiaria.getDireccion());
+        if (direccionDestino != null) {
+            // Coordenadas de la sede: Logística las guarda y las usa para el mapa público.
+            direccionDestino.setLatitud(entidadBeneficiaria.getLatitudSede());
+            direccionDestino.setLongitud(entidadBeneficiaria.getLongitudSede());
+        }
+        dto.setDireccionDestino(direccionDestino);
 
         dto.setPesoKG(donacion.getPesoKg());
         dto.setVolumenM3(donacion.getVolumenM3());

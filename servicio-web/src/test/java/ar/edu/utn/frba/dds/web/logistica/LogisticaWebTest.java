@@ -295,6 +295,25 @@ class LogisticaWebTest {
                 .andExpect(flash().attributeExists("toasts"));
     }
 
+    @Test
+    void enviarPendientesLlamaADonacionesYVuelveALaLista() throws Exception {
+        mvc.perform(post("/admin/seguimiento/enviar-pendientes").with(SesionDePrueba.conRol("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/admin/seguimiento"))
+                .andExpect(flash().attributeExists("toasts"));
+
+        verify(donaciones).enviarPendientesALogistica();
+    }
+
+    @Test
+    void siDonacionesRechazaElEnvioLoMuestraSinRomperLaPantalla() throws Exception {
+        doThrow(new BackendRechazoException(ServicioBackend.DONACIONES, 409, "No hay asignaciones confirmadas", Map.of()))
+                .when(donaciones).enviarPendientesALogistica();
+
+        mvc.perform(post("/admin/seguimiento/enviar-pendientes").with(SesionDePrueba.conRol("ADMIN")).with(csrf()))
+                .andExpect(redirectedUrl("/admin/seguimiento"))
+                .andExpect(flash().attributeExists("toasts"));
+    }
+
     // ================= seguimiento de la entidad =================
 
     @Test

@@ -43,32 +43,36 @@ PID_SUPERVISOR="$DIR_PIDS/supervisor.pid"
 # nombres, el orden de arranque y el de apagado. Agregar un componente es
 # agregar una linea.
 #
-# Formato: nombre | categoria | donde vive | puerto | dependencias
+# Formato: nombre | categoria | donde vive | puerto | dependencias | enlace
 #   core:  el puerto es el del servicio; las dependencias son de infra
 #   obs:   componentes del proyecto Compose de observabilidad
 #   infra: componentes del proyecto Compose de la aplicacion
+#   enlace: que abrir en el navegador. Vacio = http://localhost:<puerto>;
+#           una ruta (/algo) la cuelga de ese puerto; una URL entera se usa tal
+#           cual (sirve cuando la consola web no esta en el puerto del servicio);
+#           un guion = no se atiende por navegador y se muestra la direccion.
 # ---------------------------------------------------------------------------
 CATALOGO=(
-  "mysql|infra|compose-app|3306|"
-  "mongo|infra|compose-app|27017|"
-  "rabbitmq|infra|compose-app|5672|"
-  "mailpit|infra|compose-app|8025|"
-  "adminer|infra|compose-app|8090|"
-  "n8n|infra|compose-app|5678|"
-  "keycloak|infra|compose-auth|8180|mysql"
-  "prometheus|obs|compose-obs|9090|"
-  "alertmanager|obs|compose-obs|9093|"
-  "blackbox|obs|compose-obs|9115|"
-  "loki|obs|compose-obs|3100|"
-  "tempo|obs|compose-obs|3200|"
-  "alloy|obs|compose-obs||loki"
-  "grafana|obs|compose-obs|3000|prometheus loki tempo"
-  "donaciones|core|java|8080|mysql rabbitmq"
-  "incentivos|core|java|8081|mysql rabbitmq"
-  "notificaciones|core|java|8082|mysql rabbitmq mailpit"
-  "logistica|core|java|8083|mongo"
-  "web|core|java|8085|"
-  "supervisor|super|java-super||"
+  "mysql|infra|compose-app|3306||-"
+  "mongo|infra|compose-app|27017||-"
+  "rabbitmq|infra|compose-app|5672||http://localhost:15672"
+  "mailpit|infra|compose-app|8025||"
+  "adminer|infra|compose-app|8090||"
+  "n8n|infra|compose-app|5678||"
+  "keycloak|infra|compose-auth|8180|mysql|"
+  "prometheus|obs|compose-obs|9090||"
+  "alertmanager|obs|compose-obs|9093||"
+  "blackbox|obs|compose-obs|9115||"
+  "loki|obs|compose-obs|3100||-"
+  "tempo|obs|compose-obs|3200||-"
+  "alloy|obs|compose-obs||loki|-"
+  "grafana|obs|compose-obs|3000|prometheus loki tempo|"
+  "donaciones|core|java|8080|mysql rabbitmq|/swagger-ui.html"
+  "incentivos|core|java|8081|mysql rabbitmq|/swagger-ui.html"
+  "notificaciones|core|java|8082|mysql rabbitmq mailpit|/swagger-ui/index.html"
+  "logistica|core|java|8083|mongo|/swagger-ui/index.html"
+  "web|core|java|8085||"
+  "supervisor|super|java-super|||-"
 )
 
 # El orden de arranque: infra, observabilidad, core, supervisor. Dentro de core,
@@ -85,13 +89,14 @@ con_sudo=0
 # ---------------------------------------------------------------------------
 # Utilidades del catalogo
 # ---------------------------------------------------------------------------
-campo() { # campo <nombre> <1=categoria 2=donde 3=puerto 4=deps>
+campo() { # campo <nombre> <1=categoria 2=donde 3=puerto 4=deps 5=enlace>
   local nombre="$1" n="$2" fila
   for fila in "${CATALOGO[@]}"; do
     if [[ "${fila%%|*}" == "$nombre" ]]; then
-      IFS='|' read -r _ cat donde puerto deps <<< "$fila"
+      IFS='|' read -r _ cat donde puerto deps crudo <<< "$fila"
       case "$n" in
         1) echo "$cat" ;; 2) echo "$donde" ;; 3) echo "$puerto" ;; 4) echo "$deps" ;;
+        5) echo "$crudo" ;;
       esac
       return 0
     fi
@@ -104,6 +109,33 @@ categoria() { campo "$1" 1; }
 donde()     { campo "$1" 2; }
 puerto()    { campo "$1" 3; }
 deps()      { campo "$1" 4; }
+
+# Direccion para abrir en el navegador, ya lista para copiar o clickear. Vacio
+# si el componente no se atiende por HTTP: ahi no sirve un enlace y se muestra
+# la direccion de conexion (ver direccion_de).
+enlace() {
+  local c="$1" crudo p
+  crudo="$(campo "$c" 5)" || return 1
+  p="$(puerto "$c")"
+  case "$crudo" in
+    -)      echo "" ;;
+    http*)  echo "$crudo" ;;
+    /*)     [[ -n "$p" ]] && echo "http://localhost:$p$crudo" ;;
+    "")     [[ -n "$p" ]] && echo "http://localhost:$p" ;;
+  esac
+  return 0
+}
+
+# Que mostrar al lado del nombre: el enlace si se puede abrir, y si no la
+# direccion de conexion (mysql, mongo) o nada (alloy, supervisor).
+direccion_de() {
+  local c="$1" u p
+  u="$(enlace "$c")"
+  if [[ -n "$u" ]]; then echo "$u"; return 0; fi
+  p="$(puerto "$c")"
+  [[ -n "$p" ]] && echo "localhost:$p"
+  return 0
+}
 
 de_categoria() {
   local cat="$1" fila
@@ -294,7 +326,7 @@ levantar_servicio() {
   rm -f "$(marca_detenido "$nombre")"
 
   if pid_de "$c" >/dev/null; then
-    echo "==> $nombre ya esta corriendo (PID $(pid_de "$c"), puerto $(puerto "$c"))"
+    echo "==> $nombre ya esta corriendo (PID $(pid_de "$c")) $(direccion_de "$c")"
     return 0
   fi
 
@@ -329,7 +361,7 @@ levantar_servicio() {
     [[ -n "$jar" ]] || { echo "!! Sigue sin haber jar de $nombre." >&2; return 1; }
   fi
 
-  echo "==> Levantando $nombre en el puerto $(puerto "$c")..."
+  echo "==> Levantando $nombre en $(direccion_de "$c")..."
   mkdir -p "$DIR_PIDS" "$DIR_LOGS"
   (
     entorno_de "$c"
@@ -580,8 +612,7 @@ accion_status() {
         enfermo)  etiqueta="[ENFERMO] " ;;
         ausente)  etiqueta="[?]       " ;;
       esac
-      local p; p="$(puerto "$c")"
-      printf "  %s %-16s %s\n" "$etiqueta" "$c" "${p:+puerto $p}"
+      printf "  %s %-16s %s\n" "$etiqueta" "$c" "$(direccion_de "$c")"
     done
   done
   if supervisor_vivo && [[ " ${objetivos[*]} " == *" supervisor "* ]]; then

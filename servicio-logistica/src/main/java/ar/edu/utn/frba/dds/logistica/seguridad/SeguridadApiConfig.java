@@ -28,7 +28,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 /**
- * Validación del access token de Keycloak y reglas por endpoint (D-045).
+ * Validación del access token de Keycloak y reglas por endpoint.
  * Con donatrack.seguridad.habilitada=false (default) todo queda abierto:
  * así sigue funcionando el despliegue que usa Donaciones como proveedor alternativo.
  * Quedan públicos el link de seguimiento que se comparte con la entidad y el
@@ -73,6 +73,8 @@ public class SeguridadApiConfig {
                         "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/rutas/{id}/seguimiento").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/planificador/callback").permitAll()
+                // Galería y mapa públicos del cliente web: entregas sin dirección de texto ni camión.
+                .requestMatchers(HttpMethod.GET, "/api/publico/**").permitAll()
                 // Broker de Donaciones (token client_credentials de servicio-donaciones).
                 .requestMatchers(HttpMethod.POST, "/api/lotes").hasAnyRole(ADMIN, SERVICIO)
                 .requestMatchers(HttpMethod.GET, "/api/eventos").hasAnyRole(ADMIN, SERVICIO)

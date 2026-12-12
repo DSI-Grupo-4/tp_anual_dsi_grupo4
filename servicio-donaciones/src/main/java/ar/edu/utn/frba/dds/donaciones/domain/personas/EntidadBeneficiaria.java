@@ -53,6 +53,19 @@ public class EntidadBeneficiaria {
     })
     private Direccion direccion;
 
+    // Coordenadas de la sede, cargadas con un clic en el mapa. No son parte de
+    // Direccion porque esa clase también la usa PersonaHumana, y la dirección de un
+    // donante humano nunca se pinea en un mapa público.
+    @Column(name = "dir_latitud")
+    private Double latitudSede;
+
+    @Column(name = "dir_longitud")
+    private Double longitudSede;
+
+    public boolean tieneCoordenadasSede() {
+        return latitudSede != null && longitudSede != null;
+    }
+
     @OneToMany(mappedBy = "entidadBeneficiaria", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<Necesidad> necesidades;
 

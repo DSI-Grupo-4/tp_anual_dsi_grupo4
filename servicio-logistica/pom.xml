@@ -13,6 +13,17 @@
 
     <artifactId>servicio-logistica</artifactId>
 
+    <properties>
+        <!--
+            Alinea todo el stack de Testcontainers, igual que servicio-notificaciones. Sin esto,
+            el BOM de Spring Boot gestiona el core y lo baja a 1.21.3, que arrastra un cliente de
+            Docker que negocia la API 1.32. Docker Engine 29 ya no la acepta ("Minimum supported
+            API version is 1.44"), asi que Testcontainers no encontraba el entorno y los tests de
+            contenedores se salteaban en silencio: el build salia verde sin haberlos corrido.
+        -->
+        <testcontainers.version>2.0.5</testcontainers.version>
+    </properties>
+
     <dependencies>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
 

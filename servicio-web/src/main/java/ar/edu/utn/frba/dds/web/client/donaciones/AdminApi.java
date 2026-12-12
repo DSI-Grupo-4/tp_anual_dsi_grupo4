@@ -12,7 +12,12 @@ public final class AdminApi {
     public record Contacto(String tipo, String valor, Boolean esPreferido) { }
     public record Provincia(String nombre) { }
     public record Ciudad(String nombre, Provincia provincia) { }
-    public record Direccion(String calle, String numero, Ciudad ciudad) { }
+    public record Direccion(String calle, String numero, Ciudad ciudad, Double latitud, Double longitud) {
+        /** Sin coordenadas: las usa el donante/la entidad al autorregistrarse, nunca se pinean ahí. */
+        public Direccion(String calle, String numero, Ciudad ciudad) {
+            this(calle, numero, ciudad, null, null);
+        }
+    }
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Humana(String nombre, String apellido, Integer edad, String documento, String genero,
                          Direccion direccion, List<Contacto> mediosContacto) { }
