@@ -9,10 +9,16 @@
 -- las donaciones entregadas aparezcan en la portada (últimos 30 días),
 -- ningún alimento esté vencido y ningún donante figure como inactivo.
 --
--- Incentivos no lleva datos: el catálogo de misiones se siembra solo al
--- arrancar el servicio y el perfil de cada donante se recupera desde
--- Donaciones la primera vez que se lo consulta.
+-- Incentivos lleva el catálogo de misiones y el progreso que corresponde a
+-- esas donaciones. Sin esas filas el servicio siembra el catálogo solo al
+-- arrancar y cada donante aparece sin progreso la primera vez que se lo
+-- consulta, así que las pantallas de misiones e insignias quedan vacías.
 -- =====================================================================
+
+-- El cliente de MySQL se conecta en latin1 si nadie le dice otra cosa, y así
+-- cada acento del archivo se guarda doble codificado ("Ana PÃ©rez"). Esto vale
+-- para toda la sesión, también para el script completo que arma db/.
+SET NAMES utf8mb4;
 
 -- ---------------------------------------------------------------------
 -- Servicio de Donaciones
@@ -66,10 +72,13 @@ INSERT INTO donante (id, persona_id, ultima_actividad, notificado_por_inactivida
   (3, 3, CURDATE() - INTERVAL 1 DAY, FALSE, TRUE),
   (4, 5, CURDATE(),                  FALSE, TRUE);
 
-INSERT INTO entidad_beneficiaria (id, persona_juridica_id, descripcion, dir_calle, dir_numero, dir_ciudad, dir_provincia, activa) VALUES
-  (1, 6,  'Comedor comunitario que sirve almuerzo a 120 personas por día', 'Av. Sáenz', '1500', 'Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', TRUE),
-  (2, 7,  'Hogar convivencial para 35 niñas y niños',                      'Calle 12',  '1340', 'La Plata',                        'Buenos Aires',                    TRUE),
-  (3, 10, 'Centro comunitario con apoyo escolar y talleres',               'Mitre',     '780',  'Avellaneda',                      'Buenos Aires',                    TRUE);
+-- Las coordenadas de la sede son aproximadas, al nivel de cuadra: se marcan
+-- con un clic en el mapa y se copian al lote recién en el momento del envío,
+-- así que sin ellas el mapa público no puede ubicar las entregas nuevas.
+INSERT INTO entidad_beneficiaria (id, persona_juridica_id, descripcion, dir_calle, dir_numero, dir_ciudad, dir_provincia, dir_latitud, dir_longitud, activa) VALUES
+  (1, 6,  'Comedor comunitario que sirve almuerzo a 120 personas por día', 'Av. Sáenz', '1500', 'Ciudad Autónoma de Buenos Aires', 'Ciudad Autónoma de Buenos Aires', -34.6490, -58.4120, TRUE),
+  (2, 7,  'Hogar convivencial para 35 niñas y niños',                      'Calle 12',  '1340', 'La Plata',                        'Buenos Aires',                    -34.9215, -57.9565, TRUE),
+  (3, 10, 'Centro comunitario con apoyo escolar y talleres',               'Mitre',     '780',  'Avellaneda',                      'Buenos Aires',                    -34.6625, -58.3645, TRUE);
 
 -- Necesidades: recurrentes (con periodicidad) y extraordinarias (con tipo de emergencia).
 INSERT INTO necesidad (id, tipo_necesidad, entidad_beneficiaria_id, descripcion, subcategoria, unidad_medida,
@@ -174,3 +183,197 @@ INSERT INTO notificacion (id, mensaje, medio, contacto, estado, servicio_origen,
    'Tu donación "Frazadas de polar 2 plazas" fue asignada al Hogar San José.',
    'SMS', '+5491155550002', 'FALLIDA', 'donaciones', 'ASIGNACION_REALIZADA', 'datos-prueba-3-asignacion-donante',
    NOW() - INTERVAL 9 DAY, NULL, 3, 'Twilio sin credenciales: el canal SMS está deshabilitado');
+
+-- ---------------------------------------------------------------------
+-- Servicio de Incentivos
+-- ---------------------------------------------------------------------
+-- Estas filas son el volcado de lo que produce la propia aplicación al
+-- recibir, en orden, los eventos de las siete donaciones de más arriba: no
+-- están escritas a mano, para que el progreso y las insignias sean
+-- exactamente los que calcula GestorMisiones.
+USE incentivos;
+
+-- Las fechas de esta sección se cuentan desde el día de la carga, igual que
+-- las de Donaciones.
+SET @hoy = CURDATE();
+
+-- Catálogo de gamificación. Lo genera GestorMisiones.sembrarCatalogo() y acá
+-- está volcado tal cual: el servicio lo siembra al arrancar SOLO si la tabla
+-- categoria está vacía, así que si encuentra estas filas usa estas. Por eso no
+-- se editan a mano: hay que volver a volcarlas si cambia el catálogo del código.
+INSERT INTO categoria (id_categoria, orden, nombre) VALUES
+  (1, 0, 'Colaborador'),
+  (2, 1, 'Sostenedor'),
+  (3, 2, 'Transformador');
+
+INSERT INTO insignia (id_insignia, nombre, imagen_url) VALUES
+  (1, 'Primer Paso', 'https://incentivos.local/insignias/primer-paso.png'),
+  (2, 'Mano Amiga', 'https://incentivos.local/insignias/mano-amiga.png'),
+  (3, 'Aporte Destacado', 'https://incentivos.local/insignias/aporte-destacado.png'),
+  (4, 'Coleccionista', 'https://incentivos.local/insignias/coleccionista.png'),
+  (5, 'Donante Recurrente', 'https://incentivos.local/insignias/donante-recurrente.png'),
+  (6, 'Compromiso Sostenido', 'https://incentivos.local/insignias/compromiso-sostenido.png'),
+  (7, 'Donante Confiable', 'https://incentivos.local/insignias/donante-confiable.png'),
+  (8, 'Gran Donante', 'https://incentivos.local/insignias/gran-donante.png'),
+  (9, 'Donante Integral', 'https://incentivos.local/insignias/donante-integral.png'),
+  (10, 'Pilar de la Comunidad', 'https://incentivos.local/insignias/pilar-comunidad.png'),
+  (11, 'Racha Transformadora', 'https://incentivos.local/insignias/racha-transformadora.png'),
+  (12, 'Impacto Real', 'https://incentivos.local/insignias/impacto-real.png'),
+  (13, 'Mecenas', 'https://incentivos.local/insignias/mecenas.png'),
+  (14, 'Donante Completo', 'https://incentivos.local/insignias/donante-completo.png'),
+  (15, 'Pilar Solidario', 'https://incentivos.local/insignias/pilar-solidario.png');
+
+INSERT INTO mision (id_categoria, id_insignia, id_mision, orden, nombre_mision) VALUES
+  (1, 1, 1, 0, 'Racha Colaborador'),
+  (1, 2, 2, 1, 'Confiable Colaborador'),
+  (1, 3, 3, 2, 'Generoso Colaborador'),
+  (1, 4, 4, 3, 'Variedad Colaborador'),
+  (1, 5, 5, 4, 'Constante Colaborador'),
+  (2, 6, 6, 0, 'Racha Sostenedor'),
+  (2, 7, 7, 1, 'Confiable Sostenedor'),
+  (2, 8, 8, 2, 'Gran Aporte Sostenedor'),
+  (2, 9, 9, 3, 'Variedad Sostenedor'),
+  (2, 10, 10, 4, 'Constante Sostenedor'),
+  (3, 11, 11, 0, 'Racha Transformador'),
+  (3, 12, 12, 1, 'Confiable Transformador'),
+  (3, 13, 13, 2, 'Gran Aporte Transformador'),
+  (3, 14, 14, 3, 'Variedad Transformador'),
+  (3, 15, 15, 4, 'Constante Transformador');
+
+INSERT INTO mision_racha (id_mision, meses_requeridos) VALUES
+  (1, 1),
+  (6, 3),
+  (11, 6);
+
+INSERT INTO mision_completitud (categorias_requeridas, id_mision) VALUES
+  (2, 4),
+  (3, 9),
+  (3, 14);
+
+INSERT INTO mision_habil_donador (cantidad_bienes_requerida, id_mision) VALUES
+  (5, 3),
+  (15, 8),
+  (30, 13);
+
+INSERT INTO mision_donaciones_exitosas (donaciones_requeridas, id_mision) VALUES
+  (2, 2),
+  (5, 5),
+  (8, 7),
+  (15, 10),
+  (20, 12),
+  (40, 15);
+
+-- Progreso de cada donante: una categoría (Colaborador) con sus cinco misiones.
+-- Los cuatro completaron la primera (racha de un mes, que cuenta la donación
+-- registrada, haya sido entregada o no) y están en la segunda.
+INSERT INTO progreso_asociado (id_progreso_asociado, id_progreso_mision_actual, indice_mision_actual) VALUES
+  (1, NULL, 1),
+  (2, NULL, 1),
+  (3, NULL, 1),
+  (4, NULL, 1);
+
+INSERT INTO progreso_categoria (id_progreso_asociado, id_progreso_categoria, orden, nombre) VALUES
+  (1, 1, 0, 'Colaborador'),
+  (2, 2, 0, 'Colaborador'),
+  (3, 3, 0, 'Colaborador'),
+  (4, 4, 0, 'Colaborador');
+
+INSERT INTO progreso_insignia (fecha_obtencion, id_insignia, id_progreso_insignia, visible) VALUES
+  (DATE_SUB(@hoy, INTERVAL 40 DAY), 1, 1, TRUE),
+  (DATE_SUB(@hoy, INTERVAL 10 DAY), 1, 2, TRUE),
+  (DATE_SUB(@hoy, INTERVAL 5 DAY), 1, 3, TRUE),
+  (DATE_SUB(@hoy, INTERVAL 2 DAY), 1, 4, TRUE);
+
+INSERT INTO progreso_mision (id_mision, id_progreso_categoria, id_progreso_insignia, id_progreso_mision, orden) VALUES
+  (1, 1, 1, 1, 0),
+  (2, 1, NULL, 2, 1),
+  (3, 1, NULL, 3, 2),
+  (4, 1, NULL, 4, 3),
+  (5, 1, NULL, 5, 4),
+  (1, 2, 2, 6, 0),
+  (2, 2, NULL, 7, 1),
+  (3, 2, NULL, 8, 2),
+  (4, 2, NULL, 9, 3),
+  (5, 2, NULL, 10, 4),
+  (1, 3, 3, 11, 0),
+  (2, 3, NULL, 12, 1),
+  (3, 3, NULL, 13, 2),
+  (4, 3, NULL, 14, 3),
+  (5, 3, NULL, 15, 4),
+  (1, 4, 4, 16, 0),
+  (2, 4, NULL, 17, 1),
+  (3, 4, NULL, 18, 2),
+  (4, 4, NULL, 19, 3),
+  (5, 4, NULL, 20, 4);
+
+INSERT INTO progreso_racha (id_progreso_mision, meses_consecutivos_actuales, ultima_donacion_registrada) VALUES
+  (1, 1, DATE_SUB(@hoy, INTERVAL 40 DAY)),
+  (6, 1, DATE_SUB(@hoy, INTERVAL 10 DAY)),
+  (11, 1, DATE_SUB(@hoy, INTERVAL 5 DAY)),
+  (16, 1, DATE_SUB(@hoy, INTERVAL 2 DAY));
+
+INSERT INTO progreso_completitud (id_progreso_mision) VALUES
+  (4),
+  (9),
+  (14),
+  (19);
+
+-- progreso_completitud_categoria_cubierta: sin filas
+
+INSERT INTO progreso_habil_donador (id_progreso_mision, mejor_donacion_registrada) VALUES
+  (3, 0.000),
+  (8, 0.000),
+  (13, 0.000),
+  (18, 0.000);
+
+INSERT INTO progreso_donaciones_exitosas (donaciones_exitosas_actuales, id_progreso_mision) VALUES
+  (1, 2),
+  (0, 5),
+  (0, 7),
+  (0, 10),
+  (0, 12),
+  (0, 15),
+  (0, 17),
+  (0, 20);
+
+-- Beneficiarios y donantes, con los mismos IDs y nombres que en Donaciones.
+-- Solo aparece el Comedor Los Pibes: es la única entidad que recibió una
+-- entrega confirmada (donación 1), y Incentivos se entera recién ahí.
+INSERT INTO beneficiario (id_beneficiario, nombre) VALUES
+  (1, 'Comedor Los Pibes');
+
+INSERT INTO donante (id_progreso_asociado, solicitudes_donacion_hechas, id_donante, medio_contacto_preferido, nombre, contacto_preferido) VALUES
+  (1, 3, 1, 'EMAIL', 'Ana Pérez', 'ana.perez@example.com'),
+  (2, 1, 2, 'TELEFONO', 'Carlos Gómez', '+5491155550002'),
+  (3, 1, 3, 'EMAIL', 'Lucía Fernández', 'lucia.fernandez@example.com'),
+  (4, 2, 4, 'EMAIL', 'Distribuidora Sur S.A.', 'donaciones@distribuidorasur.example.com');
+
+INSERT INTO donante_beneficiario (id_beneficiario, id_donante) VALUES
+  (1, 1);
+
+-- Una fila por donación: la crea el alta y se marca exitosa al confirmarse la
+-- entrega. donacion_id evita contar dos veces el mismo evento reenviado.
+INSERT INTO datos_donacion (cantidad_bienes, donacion_exitosa, fecha, id_datos_donacion, donacion_id, id_beneficiario, id_donante, categoria_bien) VALUES
+  (6.000, FALSE, DATE_SUB(@hoy, INTERVAL 40 DAY), 1, 7, NULL, 1, 'VESTIMENTA'),
+  (10.000, TRUE, DATE_SUB(@hoy, INTERVAL 25 DAY), 2, 1, 1, 1, 'ALIMENTOS'),
+  (12.000, FALSE, DATE_SUB(@hoy, INTERVAL 25 DAY), 3, 2, NULL, 1, 'ALIMENTOS'),
+  (15.000, FALSE, DATE_SUB(@hoy, INTERVAL 10 DAY), 4, 3, NULL, 2, 'VESTIMENTA'),
+  (8.000, FALSE, DATE_SUB(@hoy, INTERVAL 5 DAY), 5, 4, NULL, 3, 'MOBILIARIO'),
+  (12.000, FALSE, DATE_SUB(@hoy, INTERVAL 2 DAY), 6, 5, NULL, 4, 'ALIMENTOS'),
+  (20.000, FALSE, DATE_SUB(@hoy, INTERVAL 2 DAY), 7, 6, NULL, 4, 'ALIMENTOS');
+
+-- ranking: sin filas
+
+-- Ranking del mes en curso (id_ranking nulo): una misión completada por cada
+-- donante. Todavía no corrió ningún cierre mensual, por eso ranking está vacía.
+INSERT INTO actividad_mensual_donante (cantidad, id_actividad_mensual_donante, id_ranking, posicion, id_donante) VALUES
+  (1, 1, NULL, NULL, 1),
+  (1, 2, NULL, NULL, 2),
+  (1, 3, NULL, NULL, 3),
+  (1, 4, NULL, NULL, 4);
+
+-- La misión en curso de cada donante, ya resolubles las referencias.
+UPDATE progreso_asociado SET id_progreso_mision_actual = 2 WHERE id_progreso_asociado = 1;
+UPDATE progreso_asociado SET id_progreso_mision_actual = 7 WHERE id_progreso_asociado = 2;
+UPDATE progreso_asociado SET id_progreso_mision_actual = 12 WHERE id_progreso_asociado = 3;
+UPDATE progreso_asociado SET id_progreso_mision_actual = 17 WHERE id_progreso_asociado = 4;
