@@ -38,10 +38,6 @@ notificaciones.{$DOMINIO} {
 	reverse_proxy 127.0.0.1:8082
 }
 
-logistica.{$DOMINIO} {
-	reverse_proxy 127.0.0.1:8083
-}
-
 # --- Paneles ---
 # Grafana trae su propio login, no necesita el de acá.
 grafana.{$DOMINIO} {
