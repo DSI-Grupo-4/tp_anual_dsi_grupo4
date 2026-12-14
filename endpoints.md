@@ -221,6 +221,22 @@ Todos los filtros son opcionales y se combinan con AND. page arranca en 0, size 
 (por defecto 20); fuera de ese rango la respuesta es un error BAD_REQUEST, igual que el 400 del REST.
 misDonaciones no recibe ningún id: el donante sale del claim donante_id del token.
 
+Cada operación tiene un presupuesto de costo, independiente del rate limiting HTTP.
+Se configura con GRAPHQL_MAX_QUERY_COST (por defecto 3000) o con la propiedad
+`donatrack.graphql.max-query-cost`. Debe ser positivo. Cada consulta paginada cuesta
+100 puntos de base, más `size` puntos por cada campo descendiente seleccionado
+(size por defecto: 20). Los demás campos, incluida la introspección, cuestan 1.
+Se cuentan los alias y cada uso de fragmentos, se resuelven las variables y se
+respetan @skip/@include. Solo se evalúa la operación seleccionada del documento.
+Es una estimación del trabajo, no un conteo exacto de filas de necesidades anidadas.
+
+Al superar el presupuesto, no se ejecutan los resolvers: la respuesta GraphQL
+incluye `errors[].extensions.code = QUERY_COST_LIMIT_EXCEEDED` y `maxCost`.
+Por ejemplo, 25 alias de `donaciones { totalElements }` cuestan 3000 y pasan;
+26 cuestan más de 3000 y se rechazan. Las consultas habituales siguen iguales.
+El cupo HTTP continúa devolviendo 429 cuando se agotan las peticiones permitidas.
+
+
 # Filtros dinámicos: solo los que se manden entran en la consulta
 curl -X POST http://localhost:8080/graphql -H "Content-Type: application/json" -d '{
   "query": "{ donaciones(estado: EN_DEPOSITO, categoria: ALIMENTOS, size: 5) { totalElements content { id descripcionItem } } }"

@@ -325,6 +325,10 @@ function EntornoDe([string]$n) {
         "KEYCLOAK_INCENTIVOS_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")) {
         $entorno.Remove($prohibida) | Out-Null
     }
+    # Mismo archivo JSON que consume Alloy y que utiliza el supervisor al reiniciar.
+    $logsObservabilidad = Join-Path $raiz "observabilidad\.runtime\logs"
+    New-Item -ItemType Directory -Path $logsObservabilidad -Force | Out-Null
+    $entorno["DONATRACK_LOG_FILE"] = Join-Path $logsObservabilidad "servicio-$n.log"
     return $entorno
 }
 

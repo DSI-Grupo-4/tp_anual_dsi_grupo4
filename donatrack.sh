@@ -382,6 +382,9 @@ entorno_de() {
     export SEGURIDAD_HABILITADA=false
     unset KEYCLOAK_CLIENT_SECRET
   fi
+  # Mismo archivo JSON que consume Alloy y que utiliza el supervisor al reiniciar.
+  mkdir -p "$RAIZ/observabilidad/.runtime/logs"
+  export DONATRACK_LOG_FILE="$RAIZ/observabilidad/.runtime/logs/servicio-$c.log"
 }
 
 # Lee CLAVE=VALOR sin evaluar el archivo como codigo de shell.

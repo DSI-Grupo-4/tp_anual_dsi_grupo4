@@ -11,6 +11,8 @@ import ar.edu.utn.frba.dds.logistica.domain.rutas.Parada;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.Provincia;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.Ruta;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
+import ar.edu.utn.frba.dds.logistica.domain.rutas.GestorRutas;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -50,6 +52,14 @@ class RutaPersistenciaTest {
     @Autowired
     private MongoTemplate mongoTemplate;
 
+    @BeforeEach
+    void limpiarDocumentos() {
+        // Borrar documentos conserva los índices, incluido el único de patente.
+        mongoTemplate.remove(new org.springframework.data.mongodb.core.query.Query(), Ruta.class);
+        mongoTemplate.remove(new org.springframework.data.mongodb.core.query.Query(), Entrega.class);
+        mongoTemplate.remove(new org.springframework.data.mongodb.core.query.Query(), Camion.class);
+    }
+
     private Direccion direccion() {
         return new Direccion("Falsa", "123", new Ciudad("CABA", new Provincia("Buenos Aires")));
     }
@@ -61,7 +71,8 @@ class RutaPersistenciaTest {
         Parada parada = new Parada(1, 10, direccion(), List.of(e1, e2));
         e1.asignarARuta(camion);
         e2.asignarARuta(camion);
-        return rutaRepository.save(new Ruta(null, camion, null, LocalDate.now().plusDays(1), List.of(parada)));
+        return new GestorRutas(rutaRepository, entregaRepository, camionRepository)
+                .guardar(new Ruta(null, camion, null, LocalDate.now().plusDays(1), List.of(parada)));
     }
 
     @Test
