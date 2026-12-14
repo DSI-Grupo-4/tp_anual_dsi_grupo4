@@ -15,7 +15,6 @@ param(
     [switch]$NoKeycloak
 )
 $ErrorActionPreference = 'Stop'
-if ($Service -eq "logistica") { Write-Host "Logistica remota: https://tp-anual-dsi-grupo4-1.onrender.com"; return }
 $repoRoot = $PSScriptRoot
 $keycloakEnv = Join-Path $repoRoot 'keycloak\.env'
 
@@ -42,7 +41,7 @@ if ($Service -in @('observabilidad', 'grafana', 'prometheus', 'logs', 'trazas'))
 }
 
 $module = "servicio-$Service"
-$ports = @{donaciones=8080; incentivos=8081; notificaciones=8082; web=8085}
+$ports = @{donaciones=8080; incentivos=8081; notificaciones=8082; logistica=8083; web=8085}
 
 function Read-ServiceEnv([string]$Path) {
     $values = @{}
@@ -109,10 +108,15 @@ if (-not $SkipInfrastructure) {
         donaciones { @('mysql','rabbitmq') }
         incentivos { @('mysql','rabbitmq') }
         notificaciones { @('mysql','rabbitmq','mailpit') }
+        # El sistema consume Logistica desde Render y los lanzadores masivos no
+        # la inician. Pedirla por nombre sigue levantandola, con su Mongo, que
+        # vive detras de un perfil de Compose.
+        logistica { @('mongo') }
         web { @() }
     }
+    $dependenciesProfile = if ($Service -eq 'logistica') { @('--profile','logistica-local') } else { @() }
     if ($dependencies.Count -gt 0) {
-        Invoke-ServiceCompose -Arguments (@('up','-d','--wait','--wait-timeout','180') + $dependencies)
+        Invoke-ServiceCompose -Arguments ($dependenciesProfile + @('up','-d','--wait','--wait-timeout','180') + $dependencies)
     }
     if ($startAuth) {
         if (-not (Test-Path -LiteralPath $keycloakEnv)) { throw 'Falta keycloak/.env. Para Keycloak externo usar -SkipInfrastructure.' }

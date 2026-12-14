@@ -7,11 +7,16 @@ usage() {
 [[ ${1:-} == --help || ${1:-} == -h ]] && { usage; exit 0; }
 [[ $# -gt 0 ]] || { usage >&2; exit 1; }
 service=$1; shift
+# Mongo vive detras de un perfil de Compose: no se levanta en un arranque
+# normal, pero si alguien pide Logistica explicitamente hay que encenderlo.
+dependencies_profile=""
 case "$service" in
   donaciones) port=8080; dependencies=(mysql rabbitmq); secret_key=KEYCLOAK_DONACIONES_CLIENT_SECRET ;;
   incentivos) port=8081; dependencies=(mysql rabbitmq); secret_key=KEYCLOAK_INCENTIVOS_CLIENT_SECRET ;;
   notificaciones) port=8082; dependencies=(mysql rabbitmq mailpit); secret_key='' ;;
-  logistica) echo "Logistica remota: https://tp-anual-dsi-grupo4-1.onrender.com"; exit 0 ;;
+  # El sistema la consume desde Render y los lanzadores masivos no la inician.
+  # Pedirla por nombre sigue levantandola: sirve para probarla aislada.
+  logistica) port=8083; dependencies=(mongo); dependencies_profile=logistica-local; secret_key='' ;;
   web) port=8085; dependencies=(); secret_key=KEYCLOAK_WEB_CLIENT_SECRET ;;
   observabilidad|grafana|prometheus|logs|trazas) ;;
   *) usage >&2; exit 1 ;;
@@ -100,7 +105,13 @@ if ! $skip_infrastructure; then
     touch "$repo_root/servicio-incentivos/credentials.env"
     echo "Se creo credentials.env vacio para Compose; no se inicia n8n."
   fi
-  if [[ ${#dependencies[@]} -gt 0 ]]; then compose up -d --wait --wait-timeout 180 "${dependencies[@]}"; fi
+  if [[ ${#dependencies[@]} -gt 0 ]]; then
+    if [[ -n "$dependencies_profile" ]]; then
+      compose --profile "$dependencies_profile" up -d --wait --wait-timeout 180 "${dependencies[@]}"
+    else
+      compose up -d --wait --wait-timeout 180 "${dependencies[@]}"
+    fi
+  fi
   if $start_auth; then
     [[ -f "$keycloak_env" ]] || { echo 'Falta keycloak/.env; para Keycloak externo usar --skip-infrastructure.' >&2; exit 1; }
     compose --profile auth up -d --wait --wait-timeout 180 keycloak mailpit
