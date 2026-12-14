@@ -770,3 +770,15 @@ Se sincroniza el perfil del donante al registrarlo/editarlo, independientemente 
 - **Hallazgo lateral, registrado y no corregido:** `servicio-donaciones` fija `spring-boot-starter-web` en `3.3.5` mientras el parent es `3.5.5`. Se midió el impacto real: 19 de los 20 artefactos de Spring Boot resuelven 3.5.5 y el único en 3.3.x es el starter, que es un POM agregador sin código, con Spring Framework en 6.2.10 en todo el módulo. Es riesgo latente, no activo. El arreglo es quitar esa línea de `<version>` para que herede, y merece su propia verificación.
 - **Alternativas descartadas:** fijar `org.testcontainers:testcontainers` como dependencia explícita (ver arriba); cambiar la aserción a `DISPONIBLE` para que el test pasara (habría dejado el suite verde cubriendo menos de lo que cubre hoy); quitar `disabledWithoutDocker = true` para que fallara ruidosamente sin Docker (rompería el build de quien no tenga Docker, que es un problema distinto del que había); usar `dropCollection` en lugar de borrar documentos (se perderían los índices del arranque).
 - **Definida por:** agente (diagnóstico, corrección y verificación), a pedido del usuario de verificar todo de punta a punta y de no pushear sin certeza.
+
+## [D-055] Los diagramas de secuencia quedan fuera de la entrega final, por aclaración del profesor en clase
+
+- **Fecha:** 2026-12-14
+- **Servicio(s) afectado(s):** ninguno (entregable de documentación, no de código).
+- **Entrega vigente al momento:** entrega final.
+- **Contexto:** al revisar la carpeta de documentación contra la consigna, los diagramas de secuencia figuraban como el único entregable de la Parte 1 que no existía. El usuario avisó que el profesor los excluyó en clase.
+- **Fuentes revisadas:** `decisiones.md` (sin entrada previa sobre diagramas de secuencia); no hay requerimientos destilados de Entrega 6, 7 ni de la final (solo existen los de Entrega 4 y 5); `consigna/DDS-TP-Anual-2026 (1).pdf` (del 29/10) y `consigna/Entrega Final TP Integrador DDS.pdf` (del 12/11, que el usuario aportó en esta sesión). **Los dos piden los diagramas de secuencia**, con el mismo texto palabra por palabra: "Diagramas de secuencia, componentes y despliegue".
+- **La fuente escrita contradice la decisión, y eso es deliberado.** No hay versión del PDF que excluya los diagramas; la aclaración fue oral. Por eso se registra: para que nadie del grupo los agregue más adelante creyendo que es un hueco, y para tener qué responder si en la defensa se pregunta por qué no están.
+- **Decisión tomada:** no se elaboran diagramas de secuencia. La Parte 1 se da por completa con los diagramas de componentes y despliegue, que sí están. Si la cátedra los reclama, la respuesta es esta entrada y su fecha.
+- **Alternativas descartadas:** hacerlos igual por las dudas (costo real sobre un entregable que el profesor sacó de scope); dejarlo sin registrar y confiar en la memoria del grupo (es justo lo que falla entre la última clase y la defensa).
+- **Definida por:** cátedra (aclaración oral del profesor en clase), transmitida por el usuario.
