@@ -14,6 +14,8 @@ PID_DIR="$ROOT_DIR/.pids"
 INCENTIVOS_DIR="$ROOT_DIR/servicio-incentivos"
 COMPOSE_FILE="$ROOT_DIR/docker-compose.integration.yml"
 KEYCLOAK_ENV="$ROOT_DIR/keycloak/.env"
+PROXY_COMPOSE="$ROOT_DIR/proxy/docker-compose.yml"
+PROXY_ENV="$ROOT_DIR/proxy/.env"
 
 mkdir -p "$LOG_DIR" "$PID_DIR"
 
@@ -269,6 +271,21 @@ start_keycloak() {
   remove_previous_admin_password
 }
 
+# El proxy inverso publica el sistema en un dominio con TLS. Vive en su propio
+# Compose y solo entra en juego si existe proxy/.env: en una maquina de
+# desarrollo no hay dominio que servir, asi que se omite sin ruido.
+start_proxy() {
+  [[ -f "$PROXY_ENV" ]] || return 0
+  echo "==> Levantando el proxy inverso..."
+  docker compose -f "$PROXY_COMPOSE" up -d || return 1
+}
+
+stop_proxy() {
+  [[ -f "$PROXY_ENV" ]] || return 0
+  echo "==> Bajando el proxy inverso..."
+  docker compose -f "$PROXY_COMPOSE" down
+}
+
 start_infra() {
   ensure_credentials_env
   echo "==> Levantando infraestructura (RabbitMQ, MySQL, Adminer, n8n y Mailpit)..."
@@ -364,6 +381,9 @@ up() {
     start_java_service "$name" "$with_auth" || return 1
   done
 
+  # Al final: cuando se abre al publico, ya tiene todo detras.
+  start_proxy || return 1
+
   echo ""
   status
   echo ""
@@ -387,6 +407,7 @@ down() {
   for name in $(implemented_services); do
     stop_java_service "$name"
   done
+  stop_proxy
   stop_infra || return 1
   docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" down
 }
@@ -410,6 +431,13 @@ status() {
     echo ""
     echo "  El detalle de sondas y reinicios lo da el supervisor:"
     echo "    java supervision/Supervisor.java estado"
+  fi
+  echo ""
+  echo "Proxy inverso:"
+  if [[ -f "$PROXY_ENV" ]]; then
+    docker compose -f "$PROXY_COMPOSE" ps
+  else
+    echo "  [N/A]  sin proxy/.env: esta instalación no publica un dominio."
   fi
   echo ""
   echo "Observabilidad:"
@@ -438,6 +466,9 @@ logs() {
       ;;
     n8n|mysql|rabbitmq|adminer|mailpit|keycloak)
       compose_base --profile auth logs -f "$name"
+      ;;
+    proxy)
+      docker compose -f "$PROXY_COMPOSE" logs -f proxy
       ;;
     *) tail -f "$LOG_DIR/$name.log" ;;
   esac

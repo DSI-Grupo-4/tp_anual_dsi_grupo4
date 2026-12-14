@@ -1,5 +1,5 @@
 services:
-  caddy:
+  proxy:
     image: caddy:2-alpine
     container_name: donatrack-proxy
     restart: unless-stopped

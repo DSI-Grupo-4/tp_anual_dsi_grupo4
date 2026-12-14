@@ -34,6 +34,8 @@ DIR_LOGS="$RAIZ/logs"
 ENV_KEYCLOAK="$RAIZ/keycloak/.env"
 COMPOSE_APP="$RAIZ/docker-compose.integration.yml"
 COMPOSE_OBS="$RAIZ/observabilidad/docker-compose.yml"
+COMPOSE_PROXY="$RAIZ/proxy/docker-compose.yml"
+ENV_PROXY="$RAIZ/proxy/.env"
 PID_SUPERVISOR="$DIR_PIDS/supervisor.pid"
 
 # ---------------------------------------------------------------------------
@@ -47,6 +49,9 @@ PID_SUPERVISOR="$DIR_PIDS/supervisor.pid"
 #   core:  el puerto es el del servicio; las dependencias son de infra
 #   obs:   componentes del proyecto Compose de observabilidad
 #   infra: componentes del proyecto Compose de la aplicacion
+#   El proxy inverso vive en su propio Compose y solo participa si existe
+#   proxy/.env: sin dominio que servir no hay nada que publicar, asi que en
+#   una maquina de desarrollo se omite en vez de fallar.
 #   enlace: que abrir en el navegador. Vacio = http://localhost:<puerto>;
 #           una ruta (/algo) la cuelga de ese puerto; una URL entera se usa tal
 #           cual (sirve cuando la consola web no esta en el puerto del servicio);
@@ -59,6 +64,7 @@ CATALOGO=(
   "adminer|infra|compose-app|8090||"
   "n8n|infra|compose-app|5678||"
   "keycloak|infra|compose-auth|8180|mysql|"
+  "proxy|infra|compose-proxy|443||-"
   "prometheus|obs|compose-obs|9090||"
   "alertmanager|obs|compose-obs|9093||"
   "blackbox|obs|compose-obs|9115||"
@@ -73,12 +79,13 @@ CATALOGO=(
   "supervisor|super|java-super|||-"
 )
 
-# El orden de arranque: infra, observabilidad, core, supervisor. Dentro de core,
+# El orden de arranque: infra, observabilidad, core, supervisor y, al final, el
+# proxy, para que al abrirse al publico ya tenga todo detras. Dentro de core,
 # web al final porque consume las APIs de los otros cuatro.
 ORDEN_UP=(mysql rabbitmq mailpit adminer n8n keycloak
           prometheus alertmanager blackbox loki tempo alloy grafana
           donaciones incentivos notificaciones web
-          supervisor)
+          supervisor proxy)
 
 sin_keycloak=0
 sin_build=0
@@ -202,11 +209,14 @@ compose_auth() {
 
 compose_obs() { docker compose -f "$COMPOSE_OBS" "$@"; }
 
+compose_proxy() { docker compose -f "$COMPOSE_PROXY" "$@"; }
+
 compose_de() {
   case "$(donde "$1")" in
     compose-app)  echo compose_app ;;
     compose-auth) echo compose_auth ;;
     compose-obs)  echo compose_obs ;;
+    compose-proxy) echo compose_proxy ;;
   esac
 }
 
@@ -311,6 +321,11 @@ levantar() {
       bash "$RAIZ/observabilidad/preparar.sh" >/dev/null || return 1
       echo "==> Levantando $c..."
       compose_obs up -d --wait --wait-timeout 180 "$c"
+      ;;
+    compose-proxy)
+      [[ -f "$ENV_PROXY" ]] || { echo "    Sin proxy/.env: no hay dominio que publicar, omito el proxy."; return 0; }
+      echo "==> Levantando $c..."
+      compose_proxy up -d "$c"
       ;;
     java)      levantar_servicio "$c" ;;
     java-super) levantar_supervisor ;;
@@ -471,6 +486,7 @@ bajar() {
     compose-app)  echo "==> Bajando $c..."; compose_app stop "$c" ;;
     compose-auth) echo "==> Bajando $c..."; compose_auth stop "$c" ;;
     compose-obs)  echo "==> Bajando $c..."; compose_obs stop "$c" ;;
+    compose-proxy) echo "==> Bajando $c..."; compose_proxy stop "$c" ;;
     java)         bajar_servicio "$c" ;;
     java-super)   bajar_supervisor ;;
   esac
@@ -639,6 +655,7 @@ accion_logs() {
     compose-app)  compose_app logs -f "$c" ;;
     compose-auth) compose_auth logs -f "$c" ;;
     compose-obs)  compose_obs logs -f "$c" ;;
+    compose-proxy) compose_proxy logs -f "$c" ;;
     java)         tail -f "$DIR_LOGS/servicio-$c.log" ;;
     java-super)   tail -f "$DIR_LOGS/supervisor.log" ;;
   esac
