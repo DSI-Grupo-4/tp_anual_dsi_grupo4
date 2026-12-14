@@ -1,0 +1,18 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: donatrack-proxy
+    restart: unless-stopped
+    # En la red del anfitrion: toma los puertos 80 y 443 y alcanza los
+    # servicios que escuchan en 127.0.0.1 sin exponerlos al exterior.
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

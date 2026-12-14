@@ -141,15 +141,35 @@ asegurar_mapper "$WEB_ID" "entidad_ids" '{
   "config":{"user.attribute":"entidad_ids","claim.name":"entidad_ids","jsonType.label":"String","multivalued":"true",
     "id.token.claim":"true","access.token.claim":"true","userinfo.token.claim":"true"}}'
 
-# Swagger local: cliente público, sin secret ni permisos propios. Usa los roles del usuario.
-asegurar_cliente swagger-ui '{
-  "clientId":"swagger-ui","name":"Swagger local DonaTrack","enabled":true,
-  "protocol":"openid-connect","publicClient":true,"standardFlowEnabled":true,
-  "implicitFlowEnabled":false,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":false,
-  "redirectUris":["http://localhost:8080/swagger-ui/oauth2-redirect.html","http://localhost:8081/swagger-ui/oauth2-redirect.html","http://localhost:8082/swagger-ui/oauth2-redirect.html","http://localhost:8083/swagger-ui/oauth2-redirect.html"],
-  "webOrigins":["http://localhost:8080","http://localhost:8081","http://localhost:8082","http://localhost:8083"],
-  "attributes":{"pkce.code.challenge.method":"S256"}
-}' "" >/dev/null
+# Swagger: cliente publico, sin secret ni permisos propios. Usa los roles del usuario.
+# DONATRACK_SWAGGER_BASES lista las direcciones desde las que se abre Swagger,
+# separadas por coma (por ejemplo, las de un proxy con TLS). Las de localhost
+# van siempre, para que cada quien siga probando en su maquina.
+SWAGGER_BASES="http://localhost:8080,http://localhost:8081,http://localhost:8082,http://localhost:8083"
+[ -n "${DONATRACK_SWAGGER_BASES:-}" ] && SWAGGER_BASES="$SWAGGER_BASES,$DONATRACK_SWAGGER_BASES"
+
+swagger_redirect_uris=""
+swagger_web_origins=""
+IFS=,
+for base in $SWAGGER_BASES; do
+  base=$(printf '%s' "$base" | tr -d ' \t'); base=${base%/}
+  [ -n "$base" ] || continue
+  case "$base" in http://*|https://*) ;; *) falla "DONATRACK_SWAGGER_BASES: '$base' tiene que empezar con http:// o https://" ;; esac
+  swagger_redirect_uris="$swagger_redirect_uris,\"$base/swagger-ui/oauth2-redirect.html\""
+  swagger_web_origins="$swagger_web_origins,\"$base\""
+done
+unset IFS
+swagger_redirect_uris=${swagger_redirect_uris#,}
+swagger_web_origins=${swagger_web_origins#,}
+
+asegurar_cliente swagger-ui "{
+  \"clientId\":\"swagger-ui\",\"name\":\"Swagger DonaTrack\",\"enabled\":true,
+  \"protocol\":\"openid-connect\",\"publicClient\":true,\"standardFlowEnabled\":true,
+  \"implicitFlowEnabled\":false,\"directAccessGrantsEnabled\":false,\"serviceAccountsEnabled\":false,
+  \"redirectUris\":[$swagger_redirect_uris],
+  \"webOrigins\":[$swagger_web_origins],
+  \"attributes\":{\"pkce.code.challenge.method\":\"S256\"}
+}" "" >/dev/null
 
 SERVICIO='"protocol":"openid-connect","publicClient":false,"standardFlowEnabled":false,"implicitFlowEnabled":false,"directAccessGrantsEnabled":false,"serviceAccountsEnabled":true'
 asegurar_cliente servicio-donaciones "{\"clientId\":\"servicio-donaciones\",\"name\":\"Servicio de Donaciones\",\"enabled\":true,$SERVICIO}" \

@@ -1,0 +1,78 @@
+# Puerta unica de DonaTrack: termina TLS y reparte por subdominio.
+# Corre en la red del anfitrion, asi que llega a los puertos de 127.0.0.1 sin
+# que ningun panel tenga que publicarse al exterior.
+{
+	email {$ACME_EMAIL}
+}
+
+# Paneles de operacion sin login propio. El usuario y el hash salen de
+# proxy/.env; el hash se genera con:
+#   docker run --rm caddy:2-alpine caddy hash-password --plaintext 'la-clave'
+(con_clave) {
+	basic_auth {
+		{$PANEL_USUARIO} {$PANEL_HASH}
+	}
+}
+
+# --- Cara visible del sistema ---
+app.{$DOMINIO} {
+	reverse_proxy 127.0.0.1:8085
+}
+
+# Keycloak. Detras de TLS deja de responder "HTTPS required" y publica un
+# issuer que sirve desde cualquier navegador.
+kc.{$DOMINIO} {
+	reverse_proxy 127.0.0.1:8180
+}
+
+# --- APIs con su documentacion ---
+donaciones.{$DOMINIO} {
+	reverse_proxy 127.0.0.1:8080
+}
+
+incentivos.{$DOMINIO} {
+	reverse_proxy 127.0.0.1:8081
+}
+
+notificaciones.{$DOMINIO} {
+	reverse_proxy 127.0.0.1:8082
+}
+
+logistica.{$DOMINIO} {
+	reverse_proxy 127.0.0.1:8083
+}
+
+# --- Paneles ---
+# Grafana trae su propio login, no necesita el de acá.
+grafana.{$DOMINIO} {
+	reverse_proxy 127.0.0.1:3000
+}
+
+prometheus.{$DOMINIO} {
+	import con_clave
+	reverse_proxy 127.0.0.1:9090
+}
+
+# Adminer entra a la base con credenciales que estan en el repo publico:
+# sin esta clave, publicarlo es regalar la base.
+adminer.{$DOMINIO} {
+	import con_clave
+	reverse_proxy 127.0.0.1:8090
+}
+
+# La bandeja tiene los mails de verificacion y de recuperar contrasena.
+mail.{$DOMINIO} {
+	import con_clave
+	reverse_proxy 127.0.0.1:8025
+}
+
+rabbit.{$DOMINIO} {
+	import con_clave
+	reverse_proxy 127.0.0.1:15672
+}
+
+# Desde n8n se crean y ejecutan flujos sobre esta maquina.
+n8n.{$DOMINIO} {
+	import con_clave
+	reverse_proxy 127.0.0.1:5678
+}

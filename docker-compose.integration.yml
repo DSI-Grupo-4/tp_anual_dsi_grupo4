@@ -164,7 +164,13 @@ services:
       KC_DB_URL_DATABASE: keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
-      KC_HOSTNAME: http://localhost:8180
+      # URL con la que Keycloak arma los enlaces que ve el navegador y el
+      # "iss" de los tokens. Detras de un proxy con TLS, la URL https publica.
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost:8180}
+      # El esquema real llega en X-Forwarded-Proto cuando hay un proxy delante.
+      # Exige que el puerto de Keycloak no quede abierto al publico: quien
+      # llegue directo podria afirmar un esquema que no uso.
+      KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
     ports:
       - "8180:8080"
@@ -199,6 +205,11 @@ services:
       KEYCLOAK_WEB_CLIENT_SECRET: ${KEYCLOAK_WEB_CLIENT_SECRET:-}
       KEYCLOAK_DONACIONES_CLIENT_SECRET: ${KEYCLOAK_DONACIONES_CLIENT_SECRET:-}
       KEYCLOAK_INCENTIVOS_CLIENT_SECRET: ${KEYCLOAK_INCENTIVOS_CLIENT_SECRET:-}
+      # Direcciones con las que vuelve el navegador. Sin esto, el realm queda
+      # con los redirect de localhost y el ingreso falla desde cualquier
+      # otra maquina.
+      DONATRACK_WEB_URL: ${DONATRACK_WEB_URL:-http://localhost:8085}
+      DONATRACK_SWAGGER_BASES: ${DONATRACK_SWAGGER_BASES:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       # KEYCLOAK_SMTP_REAL=true: los mails de Keycloak salen por Gmail real
