@@ -29,6 +29,7 @@
 ├── cli.py
 ├── consigna
 │   ├── DDS-TP-Anual-2026 (1).pdf
+│   ├── Entrega Final TP Integrador DDS.pdf
 │   ├── entrega4-requerimientos.md
 │   └── entrega5-requerimientos.md
 ├── contrato-ubicacion-para-persona4.md
@@ -131,6 +132,10 @@
 │   │   └── tempo.yaml
 │   └── verificar-logs-sensibles.sh
 ├── pom.xml
+├── proxy
+│   ├── Caddyfile
+│   ├── README.md
+│   └── docker-compose.yml
 ├── render.yaml
 ├── run-servicio.ps1
 ├── run-servicio.sh
@@ -182,7 +187,7 @@
     └── systemd
         └── donatrack-supervisor.service
 
-64 directories, 103 files
+65 directories, 107 files
 ```
 <!-- TREE_END -->
 
