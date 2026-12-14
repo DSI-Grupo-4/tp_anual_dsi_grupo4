@@ -317,6 +317,44 @@ mvn -f .\servicio-web\pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"
 
 Si `/swagger-ui.html` redirige, también se puede probar `/swagger-ui/index.html` en el mismo puerto.
 
+## Acceso público: la VM con dominio y TLS
+
+Los puertos de arriba son los de una instalación local. La VM además se
+publica en un dominio con HTTPS, detrás de un proxy inverso que reparte por
+subdominio. Ahí no hay que acordarse de ningún puerto:
+
+| | |
+| --- | --- |
+| Aplicación | `https://app.<dominio>` |
+| Keycloak | `https://kc.<dominio>` |
+| Swagger de cada API | `https://donaciones.<dominio>`, `incentivos.`, `notificaciones.` |
+| Grafana | `https://grafana.<dominio>` |
+| Prometheus, Adminer, Mailpit, RabbitMQ, n8n | `https://prometheus.<dominio>`, `adminer.`, `mail.`, `rabbit.`, `n8n.` |
+
+Logística no tiene subdominio: se consume desde Render.
+
+Los paneles que no traen login propio piden usuario y contraseña, que están
+en `proxy/.env` de la VM. Grafana conserva el suyo.
+
+El proxy es un componente más de los lanzadores (`./donatrack.sh up proxy`),
+pero **solo participa donde existe `proxy/.env`**. En una máquina de
+desarrollo no hay dominio que servir, así que se omite y el arranque sigue
+igual que siempre.
+
+Dos cosas que conviene no mezclar:
+
+- **Las variables del despliegue no van al `.env` de nadie.** Quien copie a
+  su máquina el `KEYCLOAK_ISSUER` del dominio se queda sin poder autenticar:
+  su Keycloak local emite tokens con `iss: http://localhost:8180` y las APIs
+  los rechazan.
+- **Con el proxy adelante, el puerto de Keycloak no debe quedar abierto al
+  público.** Keycloak está configurado para confiar en el esquema que le
+  anuncia el proxy; quien lo alcance directo podría afirmar que vino por
+  HTTPS sin haberlo hecho.
+
+El detalle de cómo funciona, cómo se monta en un despliegue nuevo y qué
+variables lo acompañan está en [proxy/README.md](proxy/README.md).
+
 ## Verificar que arrancaron
 
 Además de Swagger, se puede comprobar que cada puerto está escuchando:
