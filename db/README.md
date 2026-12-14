@@ -18,50 +18,45 @@ La estructura de cada base está en `servicio-<nombre>/src/main/resources/db/<no
 | Donantes | Ana Pérez, Carlos Gómez y Lucía Fernández (personas humanas) y Distribuidora Sur S.A. (empresa, con un representante) |
 | Entidades beneficiarias | Comedor Los Pibes (CABA), Hogar San José (La Plata) y Centro Comunitario Barrio Norte (Avellaneda), cada una con su representante |
 | Necesidades | 6: recurrentes de arroz, aceite, ropa infantil y sillas; extraordinarias de frazadas (ola polar) y colchones (inundación) |
-| Donaciones | 7 en todos los estados representativos: una entregada que acreditó su necesidad, cinco en depósito (una de ellas tras una entrega fallida, con su justificación) y una asignada pendiente de planificar |
+| Donaciones | 7 en todos los estados representativos: una entregada que acreditó su necesidad, cuatro en depósito, una fallida pendiente de revisión y una asignada pendiente de planificar |
 | Notificaciones | 6 avisos: 5 enviados por la entrega y por el fallo, y uno que no se pudo enviar por SMS |
-| Logística | 4 camiones (uno fuera de servicio), 4 choferes (uno no habilitado) y 2 rutas ya terminadas: la entrega confirmada de la donación 1, con foto, y la que falló en el Hogar San José y volvió al depósito |
+| Logística | 4 camiones (uno fuera de servicio), 4 choferes (uno no habilitado) y 2 rutas ya terminadas: la entrega confirmada de la donación 1, con foto, y la que falló en el Hogar San José y espera revisión |
 | Incentivos | El catálogo de 15 misiones y el progreso que dejan esas 7 donaciones: cada donante completó la primera misión y está en la segunda |
 
-Las fechas se calculan a partir del día en que se carga el script. Así, la donación entregada aparece en la portada (últimos 30 días), ningún alimento está vencido y ningún donante figura como inactivo.
+El SQL usa fechas relativas. La carga coordinada toma como referencia el día de preparación de Logística.
 
 Las dos entregas de Logística son las que alimentan la portada pública: la galería y el mapa solo muestran entregas confirmadas y con foto, así que sin ellas quedan vacíos. La donación 3, asignada y pendiente de planificar, queda a propósito sin entrega, para poder mostrar en vivo el envío del lote a Logística y la planificación de la ruta.
 
 Las filas de Incentivos no están escritas a mano: son el volcado de lo que calcula el propio servicio al recibir, en orden, los eventos de esas 7 donaciones. El catálogo de misiones también sale de ahí, porque el servicio lo siembra al arrancar solo si la tabla `categoria` está vacía: si se cambia el catálogo en el código, hay que volver a volcarlo.
 
-## Cómo cargarlos
+## Carga inicial en la VM
 
-**En contenedores nuevos, sin tocar la base de trabajo** (así se probaron los scripts):
+Usá **una sola VM** para operar contra la Logística compartida. Dos instalaciones independientes pueden generar los mismos IDs y consumir eventos de la otra. La carga es manual, con Docker Compose, Python 3.9+ y conexión HTTPS a Render. No necesita credenciales de Atlas.
 
-```bash
-docker run -d --name prueba-mysql -e MYSQL_ROOT_PASSWORD=prueba mysql:8
-docker run -d --name prueba-mongo mongo:7
-sleep 40
-docker exec -i prueba-mysql mysql -uroot -pprueba < db/donatrack-mysql.sql
-docker cp db/datos-prueba-logistica.js prueba-mongo:/tmp/datos.js
-docker exec prueba-mongo mongosh logistica --quiet /tmp/datos.js
-docker rm -f prueba-mysql prueba-mongo
-```
+Desde la raíz, antes de iniciar Spring o el supervisor, configurá los archivos de entorno de la VM. Si existe `keycloak/.env`, usá ese archivo al crear MySQL para que coincida la contraseña de root. Si no existe, omití `--env-file keycloak/.env`. Con el volumen de MySQL vacío, Docker crea las tablas en el primer arranque.
 
-**En un servidor MySQL vacío** (por ejemplo, para revisar el modelo):
+Linux
 
 ```bash
-mysql -u root -p < db/donatrack-mysql.sql
-mongosh "mongodb://localhost:27017/logistica" db/datos-prueba-logistica.js
+docker compose --env-file keycloak/.env -f docker-compose.integration.yml up -d --wait mysql
+bash db/cargar-datos-prueba.sh
+bash donatrack.sh up
 ```
 
-**En los contenedores del proyecto.** Al crear el volumen de MySQL, los scripts de estructura corren solos. Sobre esa estructura vacía:
+Windows
 
-```bash
-docker exec -i donatrack-mysql mysql -uroot -p<contraseña> < db/datos-prueba.sql
-docker cp db/datos-prueba-logistica.js donatrack-mongo:/tmp/datos-prueba-logistica.js
-docker exec donatrack-mongo mongosh logistica --quiet /tmp/datos-prueba-logistica.js
+```powershell
+docker compose --env-file keycloak/.env -f docker-compose.integration.yml up -d --wait mysql
+.\db\cargar-datos-prueba.ps1
+.\donatrack.ps1 up
 ```
 
-La contraseña de root es la que tenía `KEYCLOAK_DB_ROOT_PASSWORD` cuando se creó el volumen de MySQL: cambiarla después en `keycloak/.env` no la cambia en la base.
+Ejecutá cada paso solo si el anterior terminó bien. En los arranques posteriores usá únicamente el último comando. Si ya iniciaste Incentivos, su catálogo puede ocupar tablas y bloquear la carga. No borres el volumen compartido con Keycloak.
 
-Los IDs son fijos, así que los scripts requieren tablas y colecciones vacías. El de MongoDB lo verifica y no carga nada si ya hay camiones o choferes.
+El cargador comprueba que las tablas de las tres bases estén vacías. Consulta por GET las entregas, rutas y eventos de Render y cancela si no coinciden con el escenario inicial. Ejecuta `datos-prueba.sql` en una transacción y usa las fechas de Render para fijar el día de referencia de MySQL. La galería puede dejar de mostrar una entrega cuando supera su ventana temporal. El control inicial no sincroniza cambios posteriores. No ejecutes el cargador mientras otro equipo esté usando la API.
 
-Dos detalles que dependen del entorno y hay que ajustar si se despliega fuera de `localhost`: la URL de seguimiento y la de la foto que guarda `datos-prueba-logistica.js` apuntan a `http://localhost:8083`, y la galería pública descarta cualquier URL de foto que no sea `http(s)`.
+La VM usa `https://tp-anual-dsi-grupo4-1.onrender.com` para `LOGISTICA_PROPIA_URL` y `LOGISTICA_API_URL`. Dejá `LOGISTICA_ALTERNATIVA_URL` vacía. Eliminá valores anteriores que las sobrescriban. La VM no necesita iniciar Mongo ni Logística. El perfil de Compose `logistica-local` queda reservado a pruebas aisladas. Blackbox consulta la salud pública de Render. La VM no reinicia el proceso remoto ni le envía el token de métricas.
+
+No ejecutes `datos-prueba-logistica.js` en la VM. Sirve para preparar una base Mongo vacía de ensayo llamada `logistica`, con enlaces públicos de Render. El SQL completo es una alternativa para un MySQL sin esquemas, no se combina con el cargador. Para regenerarlo tras modificar el esquema o las filas, ejecutá `bash db/armar-script-completo.sh`.
 
 **Cuentas de usuario.** Las personas de los datos de prueba no tienen cuenta en Keycloak hasta que se las crea. Con la seguridad habilitada, una persona administradora puede crearlas con `POST /api/cuentas/sincronizar` en Donaciones (Swagger → Cuentas).

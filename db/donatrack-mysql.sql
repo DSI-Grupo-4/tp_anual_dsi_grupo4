@@ -667,7 +667,7 @@ INSERT INTO solicitud_donacion (id, donante_id, descripcion, fecha_registro) VAL
 --   1: entregada al Comedor (acreditó la necesidad 1)
 --   2, 4, 5, 6: en depósito, esperando asignación
 --   3: asignada al Hogar San José, pendiente de planificar la entrega
---   7: entrega fallida que volvió al depósito
+--   7: entrega fallida pendiente de revisión
 INSERT INTO donacion (id, solicitud_id, donante_id, entidad_beneficiaria_id, necesidad_asignada_id,
                       fecha_creacion, estado_actual, matchmaking_ejecutado_en) VALUES
   (1, 1, 1, 1,    1,    NOW() - INTERVAL 25 DAY, 'ENTREGADA',            NOW() - INTERVAL 24 DAY),
@@ -676,7 +676,7 @@ INSERT INTO donacion (id, solicitud_id, donante_id, entidad_beneficiaria_id, nec
   (4, 3, 3, NULL, NULL, NOW() - INTERVAL 5 DAY,  'EN_DEPOSITO',          NULL),
   (5, 4, 4, NULL, NULL, NOW() - INTERVAL 2 DAY,  'EN_DEPOSITO',          NULL),
   (6, 4, 4, NULL, NULL, NOW() - INTERVAL 2 DAY,  'EN_DEPOSITO',          NULL),
-  (7, 5, 1, NULL, NULL, NOW() - INTERVAL 40 DAY, 'EN_DEPOSITO',          NULL);
+  (7, 5, 1, 2,    4,    NOW() - INTERVAL 40 DAY, 'ENTREGA_FALLIDA',      NOW() - INTERVAL 39 DAY);
 
 -- Ítems: los alimentos llevan vencimiento; el mobiliario y la vestimenta, condición.
 INSERT INTO item_donado (id, solicitud_id, donacion_id, descripcion, foto, categoria, subcategoria, unidad_medida,
@@ -706,8 +706,7 @@ INSERT INTO cambio_estado (id, donacion_id, estado_nuevo, fecha_cambio, justific
   (13, 7, 'ASIGNACION_REALIZADA', NOW() - INTERVAL 39 DAY,                     NULL),
   (14, 7, 'LISTA_PARA_ENTREGAR',  NOW() - INTERVAL 38 DAY,                     NULL),
   (15, 7, 'EN_TRASLADO',          NOW() - INTERVAL 37 DAY,                     NULL),
-  (16, 7, 'ENTREGA_FALLIDA',      NOW() - INTERVAL 37 DAY + INTERVAL 4 HOUR,   'Tocamos timbre pero nadie respondió'),
-  (17, 7, 'EN_DEPOSITO',          NOW() - INTERVAL 36 DAY,                     NULL);
+  (16, 7, 'ENTREGA_FALLIDA',      NOW() - INTERVAL 37 DAY + INTERVAL 4 HOUR,   'Tocamos timbre pero nadie respondió');
 
 -- Resultado del último cálculo de candidatas de la donación 3 (frazadas).
 INSERT INTO candidata_matchmaking (donacion_id, lista, posicion, entidad_beneficiaria_id) VALUES
@@ -737,7 +736,7 @@ INSERT INTO notificacion (id, mensaje, medio, contacto, estado, servicio_origen,
    'EMAIL', 'ana.perez@example.com', 'COMPLETADA', 'donaciones', 'ENTREGA_CONFIRMADA', 'datos-prueba-1-entrega-confirmada-donante',
    NOW() - INTERVAL 22 DAY, NOW() - INTERVAL 22 DAY, 1, NULL),
   ('5c1f0a6e-1b2a-4c3d-8e4f-000000000004',
-   'No se pudo entregar la donación "Buzos y pantalones talle 8": Tocamos timbre pero nadie respondió. La donación vuelve al depósito.',
+   'No se pudo entregar la donación "Buzos y pantalones talle 8": Tocamos timbre pero nadie respondió. La entrega queda pendiente de revisión.',
    'EMAIL', 'ana.perez@example.com', 'COMPLETADA', 'donaciones', 'ENTREGA_FALLIDA', 'datos-prueba-7-entrega-fallida-donante',
    NOW() - INTERVAL 37 DAY, NOW() - INTERVAL 37 DAY, 1, NULL),
   ('5c1f0a6e-1b2a-4c3d-8e4f-000000000005',

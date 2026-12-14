@@ -56,7 +56,10 @@ public class ClientesApiConfig {
         JdkClientHttpRequestFactory fabrica = new JdkClientHttpRequestFactory(http);
         fabrica.setReadTimeout(props.timeoutLectura());
         RestClient.Builder configurado = builder.clone().baseUrl(url).requestFactory(fabrica);
-        return ManejoErroresApi.configurar(configurado, servicio,
-                credenciales.getIfAvailable(() -> PropagadorCredenciales.NINGUNO)).build();
+        boolean render = servicio == ServicioBackend.LOGISTICA
+                && "tp-anual-dsi-grupo4-1.onrender.com".equalsIgnoreCase(java.net.URI.create(url).getHost());
+        PropagadorCredenciales propagador = render ? PropagadorCredenciales.NINGUNO
+                : credenciales.getIfAvailable(() -> PropagadorCredenciales.NINGUNO);
+        return ManejoErroresApi.configurar(configurado, servicio, propagador).build();
     }
 }

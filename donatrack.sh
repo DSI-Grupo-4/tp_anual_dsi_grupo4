@@ -5,7 +5,7 @@
 #
 # Todo lo que corre en un equipo de desarrollo esta aca, en cuatro categorias:
 #
-#   core     los cinco servicios Java del sistema
+#   core     los cuatro servicios Java del sistema
 #   obs      el stack de observabilidad
 #   infra    bases, broker, correo e identidad
 #   super    el supervisor, que vigila y recupera lo de core e infra
@@ -13,11 +13,11 @@
 # Uso: ./donatrack.sh <accion> [objetivo ...] [opciones]
 #
 #   ./donatrack.sh up                    todo
-#   ./donatrack.sh up core               los cinco servicios
+#   ./donatrack.sh up core               los cuatro servicios
 #   ./donatrack.sh up grafana mysql      componentes sueltos
 #   ./donatrack.sh down donaciones       baja a proposito: NO lo recupera nadie
 #   ./donatrack.sh probar donaciones     lo tira y mide si el supervisor lo levanta
-#   ./donatrack.sh status                estado de los 20 componentes
+#   ./donatrack.sh status                estado de los 18 componentes
 #   ./donatrack.sh logs grafana          sigue el log
 #   ./donatrack.sh listar                que objetivos acepta
 #
@@ -54,7 +54,6 @@ PID_SUPERVISOR="$DIR_PIDS/supervisor.pid"
 # ---------------------------------------------------------------------------
 CATALOGO=(
   "mysql|infra|compose-app|3306||-"
-  "mongo|infra|compose-app|27017||-"
   "rabbitmq|infra|compose-app|5672||http://localhost:15672"
   "mailpit|infra|compose-app|8025||"
   "adminer|infra|compose-app|8090||"
@@ -70,16 +69,15 @@ CATALOGO=(
   "donaciones|core|java|8080|mysql rabbitmq|/swagger-ui.html"
   "incentivos|core|java|8081|mysql rabbitmq|/swagger-ui.html"
   "notificaciones|core|java|8082|mysql rabbitmq mailpit|/swagger-ui/index.html"
-  "logistica|core|java|8083|mongo|/swagger-ui/index.html"
   "web|core|java|8085||"
   "supervisor|super|java-super|||-"
 )
 
 # El orden de arranque: infra, observabilidad, core, supervisor. Dentro de core,
 # web al final porque consume las APIs de los otros cuatro.
-ORDEN_UP=(mysql mongo rabbitmq mailpit adminer n8n keycloak
+ORDEN_UP=(mysql rabbitmq mailpit adminer n8n keycloak
           prometheus alertmanager blackbox loki tempo alloy grafana
-          donaciones incentivos notificaciones logistica web
+          donaciones incentivos notificaciones web
           supervisor)
 
 sin_keycloak=0
@@ -127,7 +125,7 @@ enlace() {
 }
 
 # Que mostrar al lado del nombre: el enlace si se puede abrir, y si no la
-# direccion de conexion (mysql, mongo) o nada (alloy, supervisor).
+# direccion de conexion (mysql) o nada (alloy, supervisor).
 direccion_de() {
   local c="$1" u p
   u="$(enlace "$c")"
@@ -655,7 +653,7 @@ accion_logs() {
 # ---------------------------------------------------------------------------
 accion_probar() {
   local c="${1:-}"
-  [[ -n "$c" ]] || { echo "Uso: $0 probar <servicio-core|mysql|mongo|rabbitmq|keycloak>" >&2; return 1; }
+  [[ -n "$c" ]] || { echo "Uso: $0 probar <servicio-core|mysql|rabbitmq|keycloak>" >&2; return 1; }
   existe "$c" || { echo "No conozco '$c'. Mira: $0 listar" >&2; return 1; }
 
   supervisor_vivo || {

@@ -106,21 +106,20 @@ editable para que la configuracion viva en el repo y no en la base de Grafana.
 
 ## Que se recolecta
 
-Prometheus raspa `/actuator/prometheus` de los cinco servicios:
+Prometheus raspa `/actuator/prometheus` de los cuatro servicios locales:
 
 | Servicio | Puerto |
 |---|---|
 | servicio-donaciones | 8080 |
 | servicio-incentivos | 8081 |
 | servicio-notificaciones | 8082 |
-| servicio-logistica | 8083 |
 | servicio-web | 8085 |
 
 Los servicios se levantan aparte, con `run-servicios.sh` desde la raiz del repo.
 Un servicio apagado aparece como target `down`, que es justamente la senal sobre
 la que se construyen las alertas.
 
-Y sondea las rutas de salud de esos mismos cinco servicios, via
+También sondea las rutas de salud de los cuatro servicios locales y Logística en Render, vía
 blackbox-exporter, en dos jobs separados:
 
 | Job | Ruta sondeada | Etiqueta |

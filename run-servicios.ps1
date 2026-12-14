@@ -19,7 +19,6 @@ $services = @(
     @{ Name = "donaciones"; Module = "servicio-donaciones"; Port = 8080 },
     @{ Name = "incentivos"; Module = "servicio-incentivos"; Port = 8081 },
     @{ Name = "notificaciones"; Module = "servicio-notificaciones"; Port = 8082 },
-    @{ Name = "logistica"; Module = "servicio-logistica"; Port = 8083 },
     # El cliente web va al final porque consume las APIs.
     @{ Name = "web"; Module = "servicio-web"; Port = 8085 }
 )
@@ -143,7 +142,7 @@ if (-not (Test-Path -LiteralPath $credentialsEnv)) {
 Write-Host 'Levantando Prometheus, Loki, Tempo, Alloy y Grafana...'
 & (Join-Path $repoRoot 'run-servicio.ps1') observabilidad
 
-Write-Host "Levantando infraestructura (RabbitMQ, MySQL, Mongo, Adminer, n8n y Mailpit)..."
+Write-Host "Levantando infraestructura (RabbitMQ, MySQL, Adminer, n8n y Mailpit)..."
 Invoke-Compose -Arguments @("up", "-d")
 # El webhook de n8n aparece después de importar y publicar el workflow.
 Write-Host "Esperando a que n8n registre el webhook (hasta 60s)..."
@@ -267,7 +266,7 @@ Write-Host "Swagger:"
 Write-Host "  Donaciones:     http://localhost:8080/swagger-ui.html"
 Write-Host "  Incentivos:     http://localhost:8081/swagger-ui/index.html"
 Write-Host "  Notificaciones: http://localhost:8082/swagger-ui/index.html"
-Write-Host "  Logística:      http://localhost:8083/swagger-ui/index.html"
+Write-Host "  Logística:      https://tp-anual-dsi-grupo4-1.onrender.com/swagger-ui/index.html"
 Write-Host ""
 Write-Host "Cliente web:     http://localhost:8085"
 Write-Host "Keycloak:        http://localhost:8180"

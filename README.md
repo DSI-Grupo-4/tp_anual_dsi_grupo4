@@ -189,8 +189,10 @@
 
 ## Levantar el sistema en tu equipo
 
-Un solo comando para los 20 componentes (infraestructura, observabilidad, los
-cinco servicios y el supervisor):
+Para una VM nueva, [cargá los datos de prueba](db/README.md) antes del primer arranque. Logística se consume desde Render.
+
+Un solo comando para los componentes locales (infraestructura, observabilidad, los
+cuatro servicios y el supervisor):
 
 ```bash
 ./donatrack.sh up        # Linux / macOS
@@ -225,7 +227,7 @@ mvn test
 .\run-servicios.ps1
 ```
 
-Swagger: Donaciones `http://localhost:8080/swagger-ui.html`, Incentivos `http://localhost:8081/swagger-ui/index.html`, Notificaciones `http://localhost:8082/swagger-ui/index.html` y Logística `http://localhost:8083/swagger-ui/index.html`.
+Swagger: Donaciones `http://localhost:8080/swagger-ui.html`, Incentivos `http://localhost:8081/swagger-ui/index.html`, Notificaciones `http://localhost:8082/swagger-ui/index.html` y Logística `https://tp-anual-dsi-grupo4-1.onrender.com/swagger-ui/index.html`.
 
 Los cuerpos de entrada tienen ejemplos completos en `@Schema`; los parámetros de URL también tienen ejemplos. Los IDs de ejemplo son `1`: reemplazarlos por los que devuelve cada alta. Las entidades se guardan en memoria y se pierden al reiniciar. Para probar eventos por cola debe estar RabbitMQ disponible; las pruebas Testcontainers se omiten si Docker no está disponible.
 

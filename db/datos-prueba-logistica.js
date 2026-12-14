@@ -8,8 +8,7 @@
 //   - entrega 1: la donación 1, entregada al Comedor Los Pibes, con foto.
 //     Es la que alimenta la galería y el mapa públicos de la portada.
 //   - entrega 2: la donación 7, que no se pudo entregar en el Hogar San
-//     José y volvió al depósito. Queda REPLANIFICABLE, así que la próxima
-//     corrida del planificador la vuelve a tomar.
+//     José. Queda FALLIDA hasta que se revise el caso.
 //
 // La donación 3 (asignada y pendiente de planificar) queda a propósito sin
 // entrega: se crea al enviar el lote desde el Servicio de Donaciones, que
@@ -141,7 +140,7 @@ db.fs.chunks.insertOne({ files_id: ID_FOTO, n: NumberInt(0), data: BYTES_FOTO })
 // URL absoluta, igual a la que arma FotoService con logistica.public-base-url.
 // Si el servicio se publica en otro host hay que regenerarla: la galería
 // descarta cualquier URL que no sea http(s).
-const URL_FOTO = "http://localhost:8083/api/fotos/" + ID_FOTO.toHexString();
+const URL_FOTO = "https://tp-anual-dsi-grupo4-1.onrender.com/api/fotos/" + ID_FOTO.toHexString();
 
 // ---------------------------------------------------------------------
 // Entregas
@@ -173,7 +172,7 @@ db.entregas.insertMany([
     estadoEntrega: "ENTREGADA",
     fecha: fecha(22),
     fechaHoraEntrega: instante(22, 14, 30),
-    seguimientoUrl: "http://localhost:8083/api/rutas/1/seguimiento",
+    seguimientoUrl: "https://tp-anual-dsi-grupo4-1.onrender.com/api/rutas/1/seguimiento",
     fotos: [{ url: URL_FOTO, fecha: fecha(22) }],
     camionEntrega: DBRef("camiones", NumberInt(1)),
     pesoKG: NumberInt(10),
@@ -182,16 +181,13 @@ db.entregas.insertMany([
     _class: ENTREGA
   },
   {
-    // No se pudo entregar y la donación volvió al depósito: REPLANIFICABLE es
-    // el estado con el que Entrega.reingresarADeposito() la deja lista para
-    // que el planificador la tome de nuevo.
     _id: NumberInt(2),
     idDonacionAsociada: NumberInt(7),
     idEntidadBeneficiariaAsociada: NumberInt(2),
     direccionDestino: SEDE_HOGAR,
-    estadoEntrega: "REPLANIFICABLE",
+    estadoEntrega: "FALLIDA",
     fecha: fecha(37),
-    seguimientoUrl: "http://localhost:8083/api/rutas/2/seguimiento",
+    seguimientoUrl: "https://tp-anual-dsi-grupo4-1.onrender.com/api/rutas/2/seguimiento",
     fotos: [],
     camionEntrega: DBRef("camiones", NumberInt(2)),
     pesoKG: NumberInt(3),

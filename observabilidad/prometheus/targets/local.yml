@@ -10,10 +10,6 @@
   labels:
     application: servicio-notificaciones
     environment: local
-- targets: ["host.docker.internal:8083"]
-  labels:
-    application: servicio-logistica
-    environment: local
 - targets: ["host.docker.internal:8085"]
   labels:
     application: servicio-web

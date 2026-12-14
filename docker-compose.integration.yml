@@ -50,6 +50,7 @@ services:
   # GeneradorIds asigna los IDs enteros al primer save (ver Camion/Chofer/Entrega/Ruta);
   # no se depende del ObjectId de Mongo para no romper el contrato de la API ni el broker con Donaciones.
   mongo:
+    profiles: ["logistica-local"]
     image: mongo:7
     container_name: donatrack-mongo
     ports:
