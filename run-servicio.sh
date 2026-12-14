@@ -11,7 +11,7 @@ case "$service" in
   donaciones) port=8080; dependencies=(mysql rabbitmq); secret_key=KEYCLOAK_DONACIONES_CLIENT_SECRET ;;
   incentivos) port=8081; dependencies=(mysql rabbitmq); secret_key=KEYCLOAK_INCENTIVOS_CLIENT_SECRET ;;
   notificaciones) port=8082; dependencies=(mysql rabbitmq mailpit); secret_key='' ;;
-  logistica) port=8083; dependencies=(mongo); secret_key='' ;;
+  logistica) echo "Logistica remota: https://tp-anual-dsi-grupo4-1.onrender.com"; exit 0 ;;
   web) port=8085; dependencies=(); secret_key=KEYCLOAK_WEB_CLIENT_SECRET ;;
   observabilidad|grafana|prometheus|logs|trazas) ;;
   *) usage >&2; exit 1 ;;

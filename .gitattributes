@@ -3,3 +3,4 @@ keycloak/config/*.sh text eol=lf
 
 # Lanzador individual Linux.
 run-servicio.sh text eol=lf
+db/cargar-datos-prueba.sh text eol=lf

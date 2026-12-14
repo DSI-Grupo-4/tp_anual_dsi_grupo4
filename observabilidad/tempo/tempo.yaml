@@ -30,5 +30,22 @@ storage:
     local:
       path: /var/tempo/blocks
 
+# Tempo 2.7: local-blocks resuelve TraceQL metrics (rate/count_over_time)
+# para Grafana Traces Drilldown. Los datos se conservan en el volumen tempo-data.
+metrics_generator:
+  storage:
+    path: /var/tempo/generator/wal
+  traces_storage:
+    path: /var/tempo/generator/traces
+  processor:
+    local_blocks:
+      filter_server_spans: false
+      flush_to_storage: true
+
+overrides:
+  defaults:
+    metrics_generator:
+      processors: [local-blocks]
+
 usage_report:
   reporting_enabled: false

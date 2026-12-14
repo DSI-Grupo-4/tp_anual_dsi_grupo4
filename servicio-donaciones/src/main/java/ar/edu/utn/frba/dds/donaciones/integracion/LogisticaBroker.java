@@ -30,16 +30,17 @@ public class LogisticaBroker {
 
     @Autowired
     public LogisticaBroker(
-            @Value("${logistica.proveedores.propia-url:http://localhost:8083}") String propiaUrl,
+            @Value("${logistica.proveedores.propia-url:https://tp-anual-dsi-grupo4-1.onrender.com}") String propiaUrl,
             @Value("${logistica.proveedores.alternativa-url:}") String alternativaUrl,
             @Value("${logistica.broker.estrategia:ROUND_ROBIN}") String estrategia,
             ar.edu.utn.frba.dds.donaciones.seguridad.TokenServicio tokenServicio,
             org.springframework.beans.factory.ObjectProvider<io.micrometer.observation.ObservationRegistry> observaciones) {
         io.micrometer.observation.ObservationRegistry registro = observaciones.getIfAvailable();
         List<LogisticaClient> configurados = new ArrayList<>();
-        // Solo nuestro servicio de Logística recibe el token del realm; el proveedor alternativo es de otro equipo.
-        configurados.add(new LogisticaClient("PROPIA", propiaUrl, tokenServicio.interceptor(), registro));
-        if (alternativaUrl != null && !alternativaUrl.isBlank()) {
+        // Render no usa el realm de la VM.
+        boolean render = "tp-anual-dsi-grupo4-1.onrender.com".equalsIgnoreCase(java.net.URI.create(propiaUrl).getHost());
+        configurados.add(new LogisticaClient("PROPIA", propiaUrl, render ? null : tokenServicio.interceptor(), registro));
+        if (alternativaUrl != null && !alternativaUrl.isBlank() && !alternativaUrl.equals(propiaUrl)) {
             configurados.add(new LogisticaClient("ALTERNATIVA", alternativaUrl, null, registro));
         }
         this.proveedores = List.copyOf(configurados);

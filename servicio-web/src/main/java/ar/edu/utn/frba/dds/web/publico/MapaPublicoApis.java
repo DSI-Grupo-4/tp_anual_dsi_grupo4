@@ -19,14 +19,13 @@ import org.springframework.stereotype.Service;
 
 /**
  * Entregas realizadas con la sede de la entidad ubicada en el mapa. Sale de
- * GET /api/publico/entregas (Logística), con el nombre de la entidad y la descripción
+ * GET /api/publico/entregas/mapa (Logística), con el nombre de la entidad y la descripción
  * de la donación de GET /api/entidades y /api/donaciones (Donaciones).
  */
 @Service
 public class MapaPublicoApis implements MapaPublico {
 
     private static final Logger log = LoggerFactory.getLogger(MapaPublicoApis.class);
-    private static final int MAX_ENTREGAS = 100;
 
     private final LogisticaClient logistica;
     private final DonacionesClient donaciones;
@@ -38,7 +37,16 @@ public class MapaPublicoApis implements MapaPublico {
 
     @Override
     public MarcadoresMapa entregasRealizadas() {
-        List<EntregaPublicaApi> entregas = intentar(() -> logistica.entregasPublicas(MAX_ENTREGAS));
+        List<EntregaPublicaApi> entregas;
+        try {
+            entregas = CredencialesKeycloak.comoServicio(logistica::entregasParaMapa);
+            if (entregas == null) {
+                return new MarcadoresMapa(List.of(), MarcadoresMapa.Origen.NO_DISPONIBLE);
+            }
+        } catch (BackendException e) {
+            log.warn("Mapa público no disponible: {}", e.getMessage());
+            return new MarcadoresMapa(List.of(), MarcadoresMapa.Origen.NO_DISPONIBLE);
+        }
         List<EntregaPublicaApi> conCoordenadas = entregas.stream().filter(EntregaPublicaApi::tieneCoordenadas).toList();
         if (conCoordenadas.isEmpty()) {
             return new MarcadoresMapa(List.of(), MarcadoresMapa.Origen.SIN_COORDENADAS);
@@ -65,7 +73,7 @@ public class MapaPublicoApis implements MapaPublico {
         return lista.stream().filter(x -> id.apply(x) != null).collect(Collectors.toMap(id, Function.identity(), (a, b) -> a));
     }
 
-    /** El mapa se muestra sin marcadores si un servicio no responde: nunca una página de error. */
+    /** Si Donaciones no responde, conserva los marcadores con títulos y detalles genéricos. */
     private static <T> List<T> intentar(java.util.function.Supplier<List<T>> llamada) {
         try {
             List<T> resultado = CredencialesKeycloak.comoServicio(llamada);

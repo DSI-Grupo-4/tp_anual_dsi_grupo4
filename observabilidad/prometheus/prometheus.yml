@@ -61,8 +61,8 @@ scrape_configs:
         labels: { servicio: servicio-incentivos }
       - targets: ["http://host.docker.internal:8082/actuator/health/liveness"]
         labels: { servicio: servicio-notificaciones }
-      - targets: ["http://host.docker.internal:8083/actuator/health/liveness"]
-        labels: { servicio: servicio-logistica }
+      - targets: ["https://tp-anual-dsi-grupo4-1.onrender.com/actuator/health/liveness"]
+        labels: { servicio: servicio-logistica, despliegue: render }
       - targets: ["http://host.docker.internal:8085/actuator/health/liveness"]
         labels: { servicio: servicio-web }
     relabel_configs:
@@ -88,8 +88,8 @@ scrape_configs:
         labels: { servicio: servicio-incentivos }
       - targets: ["http://host.docker.internal:8082/actuator/health/readiness"]
         labels: { servicio: servicio-notificaciones }
-      - targets: ["http://host.docker.internal:8083/actuator/health/readiness"]
-        labels: { servicio: servicio-logistica }
+      - targets: ["https://tp-anual-dsi-grupo4-1.onrender.com/actuator/health/readiness"]
+        labels: { servicio: servicio-logistica, despliegue: render }
       - targets: ["http://host.docker.internal:8085/actuator/health/readiness"]
         labels: { servicio: servicio-web }
     relabel_configs:

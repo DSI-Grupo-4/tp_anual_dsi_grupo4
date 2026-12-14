@@ -17,16 +17,13 @@ KEYCLOAK_ENV="$ROOT_DIR/keycloak/.env"
 
 mkdir -p "$LOG_DIR" "$PID_DIR"
 
-# servicio-donaciones y servicio-logistica comparten el puerto 8080 por
-# defecto; este lanzador asigna puertos distintos sin tocar sus propiedades.
 declare -A PORTS=(
   [servicio-donaciones]=8080
-  [servicio-logistica]=8083
   [servicio-incentivos]=8081
   [servicio-notificaciones]=8082
   [servicio-web]=8085
 )
-SERVICE_ORDER=(servicio-donaciones servicio-logistica servicio-incentivos servicio-notificaciones servicio-web)
+SERVICE_ORDER=(servicio-donaciones servicio-incentivos servicio-notificaciones servicio-web)
 
 is_implemented() {
   find "$ROOT_DIR/$1/src/main/java" -name "*.java" 2>/dev/null \
@@ -274,7 +271,7 @@ start_keycloak() {
 
 start_infra() {
   ensure_credentials_env
-  echo "==> Levantando infraestructura (RabbitMQ, MySQL, Mongo, Adminer, n8n y Mailpit)..."
+  echo "==> Levantando infraestructura (RabbitMQ, MySQL, Adminer, n8n y Mailpit)..."
   compose_base up -d || return 1
 
   echo "    Esperando a que n8n registre el webhook (hasta 60s)..."
@@ -378,7 +375,7 @@ up() {
 
 down() {
   # Se corta antes de tocar nada. Bajar solo la infraestructura dejaría a los
-  # cinco servicios supervisados corriendo contra bases que ya no están: el
+  # cuatro servicios supervisados corriendo contra bases que ya no están: el
   # supervisor los vería degradados y, con razón, no los reiniciaría, así que el
   # sistema quedaría roto sin que nada lo recupere.
   if supervisor_activo; then
@@ -420,7 +417,7 @@ status() {
   echo "Infraestructura:"
   local running
   running="$(compose_base --profile auth ps --status running --format '{{.Service}}' 2>/dev/null)"
-  for infra in rabbitmq mysql mongo adminer n8n mailpit keycloak; do
+  for infra in rabbitmq mysql adminer n8n mailpit keycloak; do
     if echo "$running" | grep -qx "$infra"; then
       echo "  [UP]   $infra"
     else
@@ -439,7 +436,7 @@ logs() {
     grafana|prometheus|alertmanager|blackbox|loki|tempo|alloy)
       docker compose -f "$ROOT_DIR/observabilidad/docker-compose.yml" logs -f "$name"
       ;;
-    n8n|mysql|rabbitmq|mongo|adminer|mailpit|keycloak)
+    n8n|mysql|rabbitmq|adminer|mailpit|keycloak)
       compose_base --profile auth logs -f "$name"
       ;;
     *) tail -f "$LOG_DIR/$name.log" ;;

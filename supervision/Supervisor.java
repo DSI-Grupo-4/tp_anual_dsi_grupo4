@@ -50,14 +50,12 @@ public final class Supervisor {
 
     // ------------------------------------------------------------------
     // Servicios y puertos. Mismo reparto que los lanzadores del repo:
-    // donaciones y logistica declaran 8080 en sus propiedades, y el puerto se
-    // asigna por linea de comandos para no tocarlas.
+    // Logistica se ejecuta en Render y queda fuera del reinicio local.
     // ------------------------------------------------------------------
     record Servicio(String nombre, int puerto) { }
 
     static final List<Servicio> SERVICIOS = List.of(
             new Servicio("servicio-donaciones", 8080),
-            new Servicio("servicio-logistica", 8083),
             new Servicio("servicio-incentivos", 8081),
             new Servicio("servicio-notificaciones", 8082),
             new Servicio("servicio-web", 8085));
@@ -78,7 +76,6 @@ public final class Supervisor {
 
     static final List<String> CONTENEDORES = lista("DONATRACK_SUP_CONTENEDORES_LISTA",
             "donatrack-mysql",
-            "donatrack-mongo",
             "donatrack-rabbitmq",
             "donatrack-keycloak");
 

@@ -13,7 +13,9 @@ public record MarcadoresMapa(List<Marcador> marcadores, Origen origen) {
         REAL,
         /** Datos inventados para desarrollo (perfil dev). La vista lo dice. */
         EJEMPLO,
-        /** Las APIs todavía no exponen coordenadas (D-042 pendiente). */
-        SIN_COORDENADAS
+        /** No hay entregas con coordenadas disponibles. */
+        SIN_COORDENADAS,
+        /** No se pudieron consultar las entregas del servicio. */
+        NO_DISPONIBLE
     }
 }

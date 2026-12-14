@@ -189,3 +189,29 @@ Los tests desactivan el tracing (`management.tracing.enabled=false` en el Surefi
 - **El enlace «Ver traza» no aparece**: la línea tiene que ser el JSON del servicio (`"traceId":"…"`); las líneas de la consola de texto no se usan.
 - **Un servicio iniciado desde el IDE no figura en Loki**: definir `DONATRACK_LOG_FILE` a mano o iniciarlo con `run-servicio`.
 - **Empezar de cero**: `docker compose -f observabilidad/docker-compose.yml down` conserva los volúmenes; `down -v` borra también el historial de métricas, logs y trazas (y la configuración de Grafana).
+
+## Integración de los lanzadores y Traces Drilldown
+
+`donatrack.ps1` y `donatrack.sh` también definen `DONATRACK_LOG_FILE` al arrancar
+cada servicio: `observabilidad/.runtime/logs/servicio-<nombre>.log`. Alloy lee esos
+archivos desde el primer arranque, sin esperar a que el supervisor reinicie el proceso.
+La consola de arranque sigue disponible en `logs/`. Un proceso que ya estaba vivo
+necesita reiniciarse para recibir la variable corregida.
+
+Tempo 2.7.2 habilita el procesador `local-blocks` del metrics-generator para
+las consultas TraceQL como `{} | rate()` que usa Traces Drilldown. El WAL y los
+bloques se guardan bajo `/var/tempo/generator/`, en el volumen existente de Tempo;
+`flush_to_storage` permite consultar también bloques históricos generados desde
+esta configuración. No hace falta habilitar remote-write en Prometheus para esto.
+Se mantiene el envío OTLP y la consulta de trazas individuales.
+
+Después de cambiar la configuración, ejecutar desde la raíz:
+
+```sh
+docker compose -f observabilidad/docker-compose.yml restart tempo
+```
+
+Probar en Grafana, Explore, fuente Tempo: `{resource.service.name="servicio-web"} | rate()`.
+Generar primero pedidos al servicio y seleccionar un intervalo reciente que los incluya.
+Las trazas anteriores a la habilitación no se convierten retroactivamente en bloques
+para métricas. El detalle de configuración corresponde a Tempo 2.7, no a Tempo 3.x.

@@ -49,7 +49,7 @@ requests = ensure_requests()
 # - servicio-donaciones -> 8080
 # - servicio-incentivos -> 8081
 # - servicio-notificaciones -> 8082
-# - servicio-logistica -> 8083
+# - servicio-logistica -> Render
 # - n8n: servicio-incentivos/docker-compose.yml -> 5678:5678, via Docker Compose.
 # ---------------------------------------------------------------------------
 ROOT_DIR = Path(__file__).resolve().parent
@@ -59,13 +59,12 @@ HOST = "localhost"
 DONACIONES_PORT = 8080
 INCENTIVOS_PORT = 8081
 NOTIFICACIONES_PORT = 8082
-LOGISTICA_PORT = 8083
 N8N_PORT = 5678
 
 DONACIONES_BASE_URL = f"http://{HOST}:{DONACIONES_PORT}"
 INCENTIVOS_BASE_URL = f"http://{HOST}:{INCENTIVOS_PORT}"
 NOTIFICACIONES_BASE_URL = f"http://{HOST}:{NOTIFICACIONES_PORT}"
-LOGISTICA_BASE_URL = f"http://{HOST}:{LOGISTICA_PORT}"
+LOGISTICA_BASE_URL = "https://tp-anual-dsi-grupo4-1.onrender.com"
 N8N_BASE_URL = f"http://{HOST}:{N8N_PORT}"
 
 SERVICE_MODULES = {

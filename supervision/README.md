@@ -1,6 +1,6 @@
 # Supervisión y autorestart de los servicios Java
 
-Los cinco servicios corren como procesos del equipo, no en contenedores, así que
+Los cuatro servicios corren como procesos del equipo, no en contenedores, así que
 ninguna política `restart:` de Docker los alcanza. La supervisión la hace
 **`Supervisor.java`**, un programa propio de un solo archivo que corre igual en
 Windows y en Linux. Además vigila la salud de los contenedores de
@@ -17,7 +17,7 @@ Lo normal es no invocarlo a mano: el lanzador lo trata como un componente más.
 ```bash
 ./donatrack.sh up supervisor      # lo levanta en segundo plano
 ./donatrack.sh down supervisor    # lo baja, y con él los servicios que gobierna
-./donatrack.sh up                 # los 20 componentes, el supervisor al final
+./donatrack.sh up                 # los 18 componentes, el supervisor al final
 ```
 
 Igual se puede correr directo, que es lo que hace el lanzador por detrás. No hay
@@ -56,7 +56,7 @@ Si los servicios ya están corriendo, el supervisor **los adopta** en vez de
 reiniciarlos: lee el PID de `.pids/<servicio>.pid` y se queda vigilando ese
 proceso. Arrancar el supervisor sobre un sistema ya levantado no causa un corte.
 
-`Ctrl+C` (o `SIGTERM`) para los cinco servicios y recién después sale, así que
+`Ctrl+C` (o `SIGTERM`) para los cuatro servicios y recién después sale, así que
 una parada deliberada deja todo abajo y limpio.
 
 ## Quién reinicia qué
@@ -106,7 +106,7 @@ Tres límites deliberados:
 - **No arranca uno parado a propósito.** Si alguien hizo `docker stop` para
   probar algo, levantarlo sería pelearle. Que falte la dependencia ya lo avisa
   el `readiness` de los servicios.
-- **No los detiene al salir.** `Ctrl+C` baja los cinco procesos Java y nada más;
+- **No los detiene al salir.** `Ctrl+C` baja los cuatro procesos Java y nada más;
   la infraestructura sigue como estaba.
 
 Los contenedores se pueden cambiar por entorno, porque en el servidor la base de
@@ -115,9 +115,9 @@ Logística puede ser un servicio administrado y no un contenedor:
 | Variable | Por defecto | Qué controla |
 |---|---|---|
 | `DONATRACK_SUP_CONTENEDORES` | `1` | `0` apaga la vigilancia de contenedores |
-| `DONATRACK_SUP_CONTENEDORES_LISTA` | `donatrack-mysql,donatrack-mongo,donatrack-rabbitmq,donatrack-keycloak` | Nombres separados por coma |
+| `DONATRACK_SUP_CONTENEDORES_LISTA` | `donatrack-mysql,donatrack-rabbitmq,donatrack-keycloak` | Nombres separados por coma |
 
-Si no hay `docker` en el `PATH`, el supervisor lo dice y sigue con los cinco
+Si no hay `docker` en el `PATH`, el supervisor lo dice y sigue con los cuatro
 procesos Java; no falla por eso.
 
 > **El healthcheck de RabbitMQ mira la aplicación, no solo el nodo.**
@@ -185,7 +185,7 @@ supervisor esté vivo (deja su PID en `.pids/supervisor.pid`):
   avisan y no tocan nada.
 - `stop-servicios.sh` y `stop-servicios.ps1` **no los detienen**: matar el PID
   sería contraproducente, el supervisor lo volvería a levantar en el acto. La
-  parada se le pide al supervisor, que al salir baja los cinco.
+  parada se le pide al supervisor, que al salir baja los cuatro.
 - `run-servicios.sh status` marca los servicios como `supervisado` y remite a
   `java supervision/Supervisor.java estado` para el detalle de sondas.
 
@@ -231,7 +231,7 @@ kill -STOP $(cat .pids/servicio-donaciones.pid)
 docker stop donatrack-mysql
 
 # 4. Cortacircuitos -> 3 kills seguidos y deja de reintentar
-# 5. Parada deliberada -> Ctrl+C baja los cinco y libera los puertos
+# 5. Parada deliberada -> Ctrl+C baja los cuatro y libera los puertos
 # 6. Contenedor unhealthy -> se reinicia (sin tocar los servicios)
 docker exec donatrack-rabbitmq rabbitmqctl stop_app
 # 7. Cortacircuitos de contenedores -> con DONATRACK_SUP_TOPE=1 deja de reiniciar
@@ -243,8 +243,8 @@ docker exec donatrack-rabbitmq rabbitmqctl stop_app
 | 2. Vivo pero colgado | Bitácora `1/3` → `2/3` → `liveness no responde en 3 pasadas seguidas. Reiniciando`; `no termino en 30s: se fuerza el cierre`; PID nuevo con `liveness` 200 |
 | 3. Dependencia caída | `liveness` 200, `readiness` caído, estado `degradado`, **ningún reinicio**, mismo PID |
 | 4. Cortacircuitos | `arranque 1/3` → `2/3` → `3/3` → `agoto el tope de 3 arranques en 300s y NO se reinicia automaticamente` |
-| 5. Parada deliberada | Los cinco detenidos, los cinco puertos libres, pidfiles borrados |
-| 6. Contenedor `unhealthy` | `stop_app` deja el contenedor vivo pero sin broker: el `readiness` de donaciones, incentivos y notificaciones cae y **ningún servicio se reinicia**. A los ~50s el healthcheck da `unhealthy`; tras 3 pasadas: `unhealthy en 3 pasadas seguidas. Reiniciando el contenedor` → `reiniciado (1/3 de la ventana)`. `StartedAt` nuevo y los PIDs de los cinco servicios sin cambios |
+| 5. Parada deliberada | Los cuatro detenidos, los cuatro puertos libres, pidfiles borrados |
+| 6. Contenedor `unhealthy` | `stop_app` deja el contenedor vivo pero sin broker: el `readiness` de donaciones, incentivos y notificaciones cae y **ningún servicio se reinicia**. A los ~50s el healthcheck da `unhealthy`; tras 3 pasadas: `unhealthy en 3 pasadas seguidas. Reiniciando el contenedor` → `reiniciado (1/3 de la ventana)`. `StartedAt` nuevo y los PIDs de los cuatro servicios sin cambios |
 | 7. Cortacircuitos de contenedores | Con el tope bajado a 1: `reiniciado (1/1)` y en el siguiente `unhealthy`, `agoto el tope de 1 reinicios en 120s y NO se reinicia automaticamente`. El contenedor queda vivo, `unhealthy` y con el mismo `StartedAt` |
 
 Las mismas pruebas se corren en Windows cambiando el comando de matar el proceso
@@ -288,6 +288,6 @@ Para desarrollar y para correr las pruebas no hace falta instalar nada.
   supervisor limpia el contador; si el problema es de fondo, hay que revisar el
   contenedor, no reiniciarlo.
 - **La vigilancia de contenedores necesita Docker en el `PATH`**. Sin Docker los
-  cinco procesos Java se supervisan igual.
+  cuatro procesos Java se supervisan igual.
 - Si el supervisor se corre a mano, **muere con su terminal**. En el servidor eso
   lo resuelve la unidad de systemd; en un equipo de desarrollo es lo esperable.

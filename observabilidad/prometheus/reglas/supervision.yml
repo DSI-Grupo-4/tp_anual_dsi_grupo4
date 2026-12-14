@@ -16,7 +16,7 @@ groups:
       # El proceso dejo de responder. Es la unica condicion que autoriza
       # reiniciar, y la que el supervisor atiende por su cuenta.
       - alert: ServicioCaido
-        expr: probe_success{sonda="liveness"} == 0
+        expr: probe_success{sonda="liveness", despliegue!="render"} == 0
         for: 1m
         labels:
           severity: warning
@@ -30,11 +30,21 @@ groups:
             que el autorestart funciono. Si no se resuelve, mira
             ServicioSinRecuperar.
 
+      - alert: LogisticaRemotaCaida
+        expr: probe_success{sonda="liveness", despliegue="render"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          accion: investigar
+        annotations:
+          resumen: "Logistica en Render no responde"
+          descripcion: "Verificar la conectividad y el estado del servicio en Render. La VM no lo reinicia."
+
       # Pasaron varios minutos y el autorestart no lo levanto: o el servicio
       # agoto el tope de arranques, o falla al arrancar. Este es el caso que
       # requiere intervencion manual.
       - alert: ServicioSinRecuperar
-        expr: probe_success{sonda="liveness"} == 0
+        expr: probe_success{sonda="liveness", despliegue!="render"} == 0
         for: 6m
         labels:
           severity: critical

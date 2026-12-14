@@ -21,6 +21,26 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  - interval: 1m
+    name: una caida remota no solicita reinicio local
+    input_series:
+      - series: 'probe_success{servicio="servicio-logistica", sonda="liveness", despliegue="render"}'
+        values: "0 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: ServicioCaido
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: ServicioSinRecuperar
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: LogisticaRemotaCaida
+        exp_alerts:
+          - exp_labels: { servicio: servicio-logistica, sonda: liveness, despliegue: render, severity: critical, accion: investigar }
+            exp_annotations:
+              resumen: "Logistica en Render no responde"
+              descripcion: "Verificar la conectividad y el estado del servicio en Render. La VM no lo reinicia."
+
   # Dependencia caida: el proceso responde, la base no.
   - interval: 1m
     name: dependencia caida no se confunde con proceso caido

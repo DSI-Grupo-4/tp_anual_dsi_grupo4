@@ -2,13 +2,14 @@ package ar.edu.utn.frba.dds.logistica.dto;
 
 import ar.edu.utn.frba.dds.logistica.domain.rutas.Direccion;
 import ar.edu.utn.frba.dds.logistica.domain.rutas.Entrega;
+import ar.edu.utn.frba.dds.logistica.domain.rutas.FotoEntrega;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Entrega entregada y con foto, para la galería y el mapa públicos. Sin dirección de texto
+ * Entrega realizada, con fotos opcionales, para la galería y el mapa públicos. Sin dirección de texto
  * ni camión: solo las coordenadas (si la sede de la entidad las tiene) y las fotos.
  */
 @Schema(example = """
@@ -46,7 +47,7 @@ public record EntregaPublicaDTO(
                 entrega.getFechaHoraEntrega(),
                 latitud,
                 longitud,
-                entrega.getFotos().stream()
+                (entrega.getFotos() == null ? List.<FotoEntrega>of() : entrega.getFotos()).stream()
                         .filter(f -> esUrlSegura(f.getUrl()))
                         .map(f -> new FotoVista(f.getUrl(), f.getFecha()))
                         .toList());

@@ -31,6 +31,28 @@ class ManejoErroresApiTest {
     private MockRestServiceServer servidor;
     private LogisticaClient cliente;
 
+    @Test
+    void adaptaLaVersionAnteriorSoloParaEntregasConfirmadas() {
+        for (String ruta : List.of("/mapa", "?limite=10")) {
+            servidor.expect(requestTo("http://logistica/api/publico/entregas" + ruta))
+                    .andRespond(withStatus(org.springframework.http.HttpStatus.NOT_FOUND));
+            servidor.expect(requestTo("http://logistica/api/entregas")).andRespond(withSuccess("""
+                    [{"idEntrega":1,"estadoEntrega":"ENTREGADA",
+                      "direccionDestino":{"latitud":-34,"longitud":-58,"calle":"Privada"},
+                      "fotos":[{"url":"https://ejemplo.org/f.jpg"},{"url":"javascript:x"}]},
+                     {"idEntrega":2,"estadoEntrega":"FALLIDA","direccionDestino":{"latitud":1,"longitud":2}},
+                     {"idEntrega":3,"estadoEntrega":"ENTREGADA","fotos":[]}]
+                    """, MediaType.APPLICATION_JSON));
+        }
+        assertThat(cliente.entregasParaMapa()).singleElement().satisfies(e -> {
+            assertThat(e.latitud()).isEqualTo(-34.0);
+            assertThat(e.toString()).doesNotContain("Privada");
+        });
+        assertThat(cliente.entregasPublicas(10)).singleElement().satisfies(e ->
+                assertThat(e.fotos()).singleElement().satisfies(f -> assertThat(f.url()).startsWith("https://")));
+        servidor.verify();
+    }
+
     @BeforeEach
     void setUp() {
         RestClient.Builder builder = RestClient.builder().baseUrl("http://logistica");

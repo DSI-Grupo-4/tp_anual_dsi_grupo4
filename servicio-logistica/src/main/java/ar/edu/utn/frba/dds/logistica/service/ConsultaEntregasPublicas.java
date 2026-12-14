@@ -8,7 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
-/** Entregas entregadas y con foto, para la galería y el mapa públicos (sin dirección de texto ni camión). */
+/** Entregas realizadas para la galería y el mapa públicos (sin dirección de texto ni camión). */
 @Service
 public class ConsultaEntregasPublicas {
 
@@ -26,6 +26,14 @@ public class ConsultaEntregasPublicas {
                 .filter(ConsultaEntregasPublicas::tieneFotoSegura)
                 .sorted(Comparator.comparing(Entrega::getFechaHoraEntrega).reversed())
                 .limit(limite)
+                .map(EntregaPublicaDTO::desde)
+                .toList();
+    }
+
+    /** Todas las entregas ubicables, tengan o no foto; la galería conserva su límite. */
+    public List<EntregaPublicaDTO> paraMapa() {
+        return entregas.findByEstadoEntregaInOrderByIdEntrega(List.of(EstadoEntrega.ENTREGADA)).stream()
+                .filter(e -> e.getDireccionDestino() != null && e.getDireccionDestino().tieneCoordenadas())
                 .map(EntregaPublicaDTO::desde)
                 .toList();
     }

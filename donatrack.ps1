@@ -3,7 +3,7 @@
 #
 # Todo lo que corre en un equipo de desarrollo esta aca, en cuatro categorias:
 #
-#   core     los cinco servicios Java del sistema
+#   core     los cuatro servicios Java del sistema
 #   obs      el stack de observabilidad
 #   infra    bases, broker, correo e identidad
 #   super    el supervisor, que vigila y recupera lo de core e infra
@@ -11,11 +11,11 @@
 # Uso: .\donatrack.ps1 <accion> [objetivo ...] [opciones]
 #
 #   .\donatrack.ps1 up                    todo
-#   .\donatrack.ps1 up core               los cinco servicios
+#   .\donatrack.ps1 up core               los cuatro servicios
 #   .\donatrack.ps1 up grafana mysql      componentes sueltos
 #   .\donatrack.ps1 down donaciones       baja a proposito: NO lo recupera nadie
 #   .\donatrack.ps1 probar donaciones     lo tira y mide si el supervisor lo levanta
-#   .\donatrack.ps1 status                estado de los 20 componentes
+#   .\donatrack.ps1 status                estado de los 18 componentes
 #   .\donatrack.ps1 logs grafana          sigue el log
 #   .\donatrack.ps1 listar                que objetivos acepta
 #
@@ -68,7 +68,6 @@ $pidSupervisor = Join-Path $dirPids "supervisor.pid"
 # ---------------------------------------------------------------------------
 $catalogo = [ordered]@{
     mysql          = @{ cat = "infra"; donde = "compose-app";  puerto = 3306;  deps = @(); enlace = $null }
-    mongo          = @{ cat = "infra"; donde = "compose-app";  puerto = 27017; deps = @(); enlace = $null }
     rabbitmq       = @{ cat = "infra"; donde = "compose-app";  puerto = 5672;  deps = @(); enlace = "http://localhost:15672" }
     mailpit        = @{ cat = "infra"; donde = "compose-app";  puerto = 8025;  deps = @(); enlace = "" }
     adminer        = @{ cat = "infra"; donde = "compose-app";  puerto = 8090;  deps = @(); enlace = "" }
@@ -84,16 +83,15 @@ $catalogo = [ordered]@{
     donaciones     = @{ cat = "core";  donde = "java";         puerto = 8080;  deps = @("mysql", "rabbitmq"); enlace = "/swagger-ui.html" }
     incentivos     = @{ cat = "core";  donde = "java";         puerto = 8081;  deps = @("mysql", "rabbitmq"); enlace = "/swagger-ui.html" }
     notificaciones = @{ cat = "core";  donde = "java";         puerto = 8082;  deps = @("mysql", "rabbitmq", "mailpit"); enlace = "/swagger-ui/index.html" }
-    logistica      = @{ cat = "core";  donde = "java";         puerto = 8083;  deps = @("mongo"); enlace = "/swagger-ui/index.html" }
     web            = @{ cat = "core";  donde = "java";         puerto = 8085;  deps = @(); enlace = "" }
     supervisor     = @{ cat = "super"; donde = "java-super";   puerto = $null; deps = @(); enlace = $null }
 }
 
 # Orden de arranque: infra, observabilidad, core, supervisor. Web al final de
 # core porque consume las APIs de los otros cuatro.
-$ordenUp = @("mysql", "mongo", "rabbitmq", "mailpit", "adminer", "n8n", "keycloak",
+$ordenUp = @("mysql", "rabbitmq", "mailpit", "adminer", "n8n", "keycloak",
              "prometheus", "alertmanager", "blackbox", "loki", "tempo", "alloy", "grafana",
-             "donaciones", "incentivos", "notificaciones", "logistica", "web",
+             "donaciones", "incentivos", "notificaciones", "web",
              "supervisor")
 
 # ---------------------------------------------------------------------------
@@ -117,7 +115,7 @@ function Enlace([string]$n) {
 }
 
 # Que mostrar al lado del nombre: el enlace si se puede abrir, y si no la
-# direccion de conexion (mysql, mongo) o nada (alloy, supervisor).
+# direccion de conexion (mysql) o nada (alloy, supervisor).
 function DireccionDe([string]$n) {
     $u = Enlace $n
     if ($u) { return $u }
@@ -351,6 +349,10 @@ function EntornoDe([string]$n) {
         "KEYCLOAK_INCENTIVOS_CLIENT_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")) {
         $entorno.Remove($prohibida) | Out-Null
     }
+    # Mismo archivo JSON que consume Alloy y que utiliza el supervisor al reiniciar.
+    $logsObservabilidad = Join-Path $raiz "observabilidad\.runtime\logs"
+    New-Item -ItemType Directory -Path $logsObservabilidad -Force | Out-Null
+    $entorno["DONATRACK_LOG_FILE"] = Join-Path $logsObservabilidad "servicio-$n.log"
     return $entorno
 }
 

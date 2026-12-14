@@ -15,6 +15,7 @@ param(
     [switch]$NoKeycloak
 )
 $ErrorActionPreference = 'Stop'
+if ($Service -eq "logistica") { Write-Host "Logistica remota: https://tp-anual-dsi-grupo4-1.onrender.com"; return }
 $repoRoot = $PSScriptRoot
 $keycloakEnv = Join-Path $repoRoot 'keycloak\.env'
 
@@ -41,7 +42,7 @@ if ($Service -in @('observabilidad', 'grafana', 'prometheus', 'logs', 'trazas'))
 }
 
 $module = "servicio-$Service"
-$ports = @{donaciones=8080; incentivos=8081; notificaciones=8082; logistica=8083; web=8085}
+$ports = @{donaciones=8080; incentivos=8081; notificaciones=8082; web=8085}
 
 function Read-ServiceEnv([string]$Path) {
     $values = @{}
@@ -108,7 +109,6 @@ if (-not $SkipInfrastructure) {
         donaciones { @('mysql','rabbitmq') }
         incentivos { @('mysql','rabbitmq') }
         notificaciones { @('mysql','rabbitmq','mailpit') }
-        logistica { @('mongo') }
         web { @() }
     }
     if ($dependencies.Count -gt 0) {

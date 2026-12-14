@@ -45,6 +45,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
  * en el SecurityContext, que es lo que lee el controller; el filtro por URL se prueba en
  * GraphqlAutorizacionTest. La consulta real a la base ya está cubierta por AdministracionPersistenciaTest.
  */
+@org.springframework.context.annotation.Import(ar.edu.utn.frba.dds.donaciones.graphql.CostoGraphqlConfig.class)
 @GraphQlTest(DonacionesGraphqlController.class)
 class DonacionesGraphqlControllerTest {
 
@@ -431,5 +432,94 @@ class DonacionesGraphqlControllerTest {
                 .expect(e -> e.getErrorType() == ErrorType.BAD_REQUEST
                         && "Página inválida; tamaño entre 1 y 100".equals(e.getMessage()))
                 .verify();
+    }
+
+    private String aliases(int cantidad, String argumentos, String seleccion) {
+        return java.util.stream.IntStream.range(0, cantidad)
+                .mapToObj(i -> "d" + i + ": donaciones" + argumentos + " { " + seleccion + " }")
+                .collect(java.util.stream.Collectors.joining(" "));
+    }
+
+    @Test
+    void aceptaElPresupuestoExacto() {
+        devuelveUnaDonacion();
+        // 25 * (100 + 20 * 1) = 3000.
+        graphQl.document("{ " + aliases(25, "", "totalElements") + " }").execute()
+                .errors().verify();
+        verify(consultas, times(25)).donaciones("", null, null, null, null, null, 0, 20);
+    }
+
+    @Test
+    void rechazaAliasesQueSuperanElPresupuestoAntesDeConsultar() {
+        graphQl.document("{ " + aliases(26, "", "totalElements") + " }").execute()
+                .errors().satisfy(errores -> {
+                    assertThat(errores).hasSize(1);
+                    assertThat(errores.get(0).getExtensions()).containsEntry("code", "QUERY_COST_LIMIT_EXCEEDED");
+                });
+        verifyNoInteractions(consultas, necesidades);
+    }
+
+    @Test
+    void losFragmentosNoEvitanElLimite() {
+        graphQl.document("{ " + aliases(26, "", "...campos")
+                        + " } fragment campos on PaginaDonaciones { totalElements }").execute()
+                .errors().satisfy(errores -> assertThat(errores.get(0).getExtensions()).as(errores.toString())
+                        .containsEntry("code", "QUERY_COST_LIMIT_EXCEEDED"));
+        verifyNoInteractions(consultas, necesidades);
+    }
+
+    @Test
+    void elCostoConsideraElTamanoDePaginaEnVariables() {
+        String query = "query($n:Int!){ " + aliases(16, "(size:$n)", "totalElements") + " }";
+        graphQl.document(query).variable("n", 100).execute()
+                .errors().satisfy(errores -> assertThat(errores.get(0).getExtensions()).as(errores.toString())
+                        .containsEntry("code", "QUERY_COST_LIMIT_EXCEEDED"));
+        verifyNoInteractions(consultas, necesidades);
+        devuelveUnaDonacion();
+        graphQl.document(query).variable("n", 20).execute().errors().verify();
+        verify(consultas, times(16)).donaciones("", null, null, null, null, null, 0, 20);
+    }
+
+    @Test
+    void unaOperacionCostosaNoEjecutadaNoBloqueaLaSeleccionada() {
+        devuelveUnaDonacion();
+        graphQl.document("query normal { donaciones { totalElements } } query costosa { "
+                        + aliases(26, "", "totalElements") + " }")
+                .operationName("normal").execute().errors().verify();
+        verify(consultas).donaciones("", null, null, null, null, null, 0, 20);
+    }
+
+    @Test
+    void lasDirectivasNoCobranConsultasQueNoSeEjecutan() {
+        devuelveUnaDonacion();
+        graphQl.document("query($omitir:Boolean!){ donaciones { totalElements } "
+                        + aliases(30, " @skip(if:$omitir)", "totalElements") + " }")
+                .variable("omitir", true).execute().errors().verify();
+        verify(consultas).donaciones("", null, null, null, null, null, 0, 20);
+    }
+
+    @Test
+    void conservaIntrospeccionYTypenameParaGraphiql() {
+        devuelveUnaDonacion();
+        graphQl.document("{ __schema { queryType { name } types { name kind } } "
+                        + "donaciones { __typename content { __typename id } } }")
+                .execute().errors().verify();
+    }
+
+    @Test
+    void conservaFragmentosDentroDelPresupuesto() {
+        devuelveUnaDonacion();
+        graphQl.document("{ " + aliases(2, "", "...campos")
+                        + " } fragment campos on PaginaDonaciones { totalElements }")
+                .execute().errors().verify();
+        verify(consultas, times(2)).donaciones("", null, null, null, null, null, 0, 20);
+    }
+
+    @Test
+    void noCobraVariasVecesCamposQueGraphqlFusionaEnUnaConsulta() {
+        devuelveUnaDonacion();
+        graphQl.document("{ " + "donaciones { totalElements } ".repeat(30) + " }")
+                .execute().errors().verify();
+        verify(consultas).donaciones("", null, null, null, null, null, 0, 20);
     }
 }

@@ -1,5 +1,7 @@
 # Guía para levantar DonaTrack
 
+En una VM nueva, seguí la [carga inicial](db/README.md) antes de arrancar las aplicaciones. El comando individual de Logística solo informa la URL de Render.
+
 ## Autenticación en Swagger
 
 Con `keycloak/.env` configurado, `run-servicios.ps1` crea o actualiza el cliente
@@ -28,7 +30,7 @@ o usar una ventana privada. Los tokens no se conservan deliberadamente al recarg
 
 - Java 17 o superior.
 - Maven disponible desde la terminal (`mvn -version`).
-- Docker Desktop corriendo (para RabbitMQ, MySQL, Mongo, Adminer, n8n, Mailpit y Keycloak cuando existe `keycloak/.env`).
+- Docker Desktop corriendo (para RabbitMQ, MySQL, Adminer, n8n, Mailpit y Keycloak cuando existe `keycloak/.env`).
 - Puertos 8080, 8081, 8082, 8083 (servicios), 8085 (cliente web), 3306 (MySQL), 5672/15672 (RabbitMQ), 8090 (Adminer), 5678 (n8n), 1025/8025 (Mailpit) y 8180 (Keycloak) libres.
 
 A partir de la observabilidad se suman los puertos 9090 (Prometheus), 9093
@@ -43,19 +45,19 @@ cd "A:\Diseño\tp_anual_dsi_grupo4"
 
 ## Lanzador único: `donatrack`
 
-El sistema ya no son solo los cinco servicios: hay infraestructura, un stack de
+El sistema ya no son solo los cuatro servicios: hay infraestructura, un stack de
 observabilidad y un supervisor. `donatrack.sh` (Linux/macOS) y `donatrack.ps1`
 (Windows) levantan, bajan, revisan y prueban **cualquiera** de esos componentes
 desde un solo comando, sin tener que recordar en qué `docker-compose` vive cada
 uno ni con qué `.env`.
 
-Los 20 componentes están agrupados en cuatro categorías:
+Los 18 componentes están agrupados en cuatro categorías:
 
 | Categoría | Qué incluye |
 | --- | --- |
-| `infra` | `mysql`, `mongo`, `rabbitmq`, `mailpit`, `adminer`, `n8n`, `keycloak` |
+| `infra` | `mysql`, `rabbitmq`, `mailpit`, `adminer`, `n8n`, `keycloak` |
 | `obs` | `prometheus`, `alertmanager`, `blackbox`, `loki`, `tempo`, `alloy`, `grafana` |
-| `core` | `donaciones`, `incentivos`, `notificaciones`, `logistica`, `web` |
+| `core` | `donaciones`, `incentivos`, `notificaciones`, `web` |
 | `super` | `supervisor` |
 
 En `obs` están las tres señales: Prometheus guarda las métricas, Loki los logs
@@ -68,7 +70,7 @@ Se puede nombrar una categoría entera, componentes sueltos, o nada (que es todo
 
 ```bash
 ./donatrack.sh up                  # los 20, en orden de dependencias
-./donatrack.sh up core             # los cinco servicios
+./donatrack.sh up core             # los cuatro servicios
 ./donatrack.sh up grafana mysql    # componentes sueltos
 ./donatrack.sh status              # estado de los 20
 ./donatrack.sh logs grafana        # sigue el log, sea contenedor o proceso
@@ -186,7 +188,7 @@ desde otra carpeta usando su ruta completa.
 
 Por defecto preparan solo las dependencias locales correspondientes: MySQL y
 RabbitMQ para Donaciones/Incentivos/Notificaciones, Mailpit para Notificaciones,
-y Mongo para Logística. Si corresponde autenticación, levantan Keycloak y
+y Logística se consume en Render. Si corresponde autenticación, levantan Keycloak y
 Mailpit y aplican el configurador del realm. El front requiere Keycloak para
 el login. No levantan los otros servicios Java, Adminer ni n8n. Si falta
 `servicio-incentivos/credentials.env`, crean ese archivo vacío porque el Compose
@@ -232,7 +234,7 @@ En PowerShell:
 .\run-servicios.ps1
 ```
 
-El script levanta primero la infraestructura de Docker (RabbitMQ, MySQL, Mongo, Adminer, n8n y Mailpit), compila el proyecto sin ejecutar las pruebas y levanta los cinco módulos en segundo plano. Si existe `keycloak/.env`, también espera a que Keycloak esté sano, aplica la configuración del realm y arranca los servicios con autenticación. El cliente web arranca último porque consume las APIs. En Linux o macOS, el equivalente es `./run-servicios.sh up`. PowerShell guarda logs y PID en `.servicios`; Linux guarda los logs en `logs/` y los PID en `.pids/`. Requiere Docker corriendo.
+El script levanta primero la infraestructura de Docker (RabbitMQ, MySQL, Adminer, n8n y Mailpit), compila el proyecto sin ejecutar las pruebas y levanta los cuatro servicios en segundo plano. Si existe `keycloak/.env`, también espera a que Keycloak esté sano, aplica la configuración del realm y arranca los servicios con autenticación. El cliente web arranca último porque consume las APIs. En Linux o macOS, el equivalente es `./run-servicios.sh up`. PowerShell guarda logs y PID en `.servicios`; Linux guarda los logs en `logs/` y los PID en `.pids/`. Requiere Docker corriendo.
 
 Para levantar el sistema sin autenticación, usar `.\run-servicios.ps1 -NoKeycloak` en Windows o `./run-servicios.sh up --sin-keycloak` en Linux o macOS.
 
@@ -252,7 +254,7 @@ Get-Content .\.servicios\*.err.log -Tail 30
 
 ## Detener y reiniciar los servicios
 
-Si se iniciaron con `run-servicios.ps1`, detener los cinco desde PowerShell:
+Si se iniciaron con `run-servicios.ps1`, detener los cuatro desde PowerShell:
 
 ```powershell
 .\stop-servicios.ps1
@@ -275,7 +277,7 @@ Para aplicar cambios de código o actualizar variables de entorno, detener los s
 
 Cerrar la terminal que ejecutó `run-servicios.ps1` no detiene los servicios en segundo plano. Si se iniciaron manualmente en terminales separadas con `spring-boot:run`, usar **Ctrl+C** en cada terminal para solicitar el cierre normal de Spring.
 
-`stop-servicios.ps1` también baja la infraestructura de Docker (RabbitMQ, MySQL, Mongo, Adminer, n8n, Mailpit y Keycloak si estaba levantado) cuando se detienen todos los servicios (sin `-Service`). No borra volúmenes. El cliente web se detiene con `-Service web`. Si se detiene solo uno puntual, la infraestructura queda arriba para no afectar al resto.
+`stop-servicios.ps1` también baja la infraestructura de Docker (RabbitMQ, MySQL, Adminer, n8n, Mailpit y Keycloak si estaba levantado) cuando se detienen todos los servicios (sin `-Service`). No borra volúmenes. El cliente web se detiene con `-Service web`. Si se detiene solo uno puntual, la infraestructura queda arriba para no afectar al resto.
 
 ## Levantar los servicios manualmente
 
@@ -294,7 +296,7 @@ mvn -f .\servicio-notificaciones\pom.xml spring-boot:run
 ```
 
 ```powershell
-mvn -f .\servicio-logistica\pom.xml spring-boot:run
+# Logística ya corre en Render.
 ```
 
 ```powershell
@@ -310,7 +312,7 @@ mvn -f .\servicio-web\pom.xml spring-boot:run "-Dspring-boot.run.profiles=dev"
 | Donaciones | 8080 | http://localhost:8080/swagger-ui.html |
 | Incentivos | 8081 | http://localhost:8081/swagger-ui/index.html |
 | Notificaciones | 8082 | http://localhost:8082/swagger-ui/index.html |
-| Logística | 8083 | http://localhost:8083/swagger-ui/index.html |
+| Logística | Render | https://tp-anual-dsi-grupo4-1.onrender.com/swagger-ui/index.html |
 | Cliente web | 8085 | No expone API: se abre en http://localhost:8085 (ver [servicio-web/README.md](servicio-web/README.md)) |
 
 Si `/swagger-ui.html` redirige, también se puede probar `/swagger-ui/index.html` en el mismo puerto.
@@ -329,7 +331,7 @@ Test-NetConnection localhost -Port 8085
 
 La primera ejecución puede tardar porque Maven necesita descargar dependencias y compilar los módulos.
 
-## Infraestructura (RabbitMQ, MySQL, Mongo, Adminer, n8n y Mailpit)
+## Infraestructura (RabbitMQ, MySQL, Adminer, n8n y Mailpit)
 
 `run-servicios.ps1`/`run-servicios.sh` ya la levantan solos. Para manejarla aparte (por ejemplo, para levantar solo la infraestructura sin los servicios Java):
 
@@ -342,11 +344,11 @@ docker compose -f docker-compose.integration.yml down
 
 - n8n (workflow de difusión de insignias de Incentivos): http://localhost:5678
 - RabbitMQ (management UI): http://localhost:15672
-- Adminer (consola de administración de la base): http://localhost:8090 -- sistema `MySQL`, servidor `mysql`, usuario `root`, clave de `KEYCLOAK_DB_ROOT_PASSWORD` en `keycloak/.env` (si no existe, se usa el valor local `BasededatosTP1`), base `logistica`, `incentivos`, `notificaciones` o `donaciones`.
+- Adminer (consola de administración de la base): http://localhost:8090 -- sistema `MySQL`, servidor `mysql`, usuario `root`, clave de `KEYCLOAK_DB_ROOT_PASSWORD` en `keycloak/.env` (si no existe, se usa el valor local `BasededatosTP1`), base `incentivos`, `notificaciones` o `donaciones`.
 - Mailpit (bandeja de prueba de los emails que envía Notificaciones): http://localhost:8025
-- MySQL: `localhost:3306`, usuario `root`, contraseña de `KEYCLOAK_DB_ROOT_PASSWORD` en `keycloak/.env` (o `BasededatosTP1` sin ese archivo), un esquema por servicio (`logistica`, `incentivos`, `notificaciones`, `donaciones`).
+- MySQL: `localhost:3306`, usuario `root`, contraseña de `KEYCLOAK_DB_ROOT_PASSWORD` en `keycloak/.env` (o `BasededatosTP1` sin ese archivo), un esquema por servicio (`incentivos`, `notificaciones`, `donaciones`).
 
-Los esquemas de Logística, Incentivos y Donaciones (`servicio-logistica/src/main/resources/db/logistica.sql`, `servicio-incentivos/src/main/resources/db/incentivos.sql`, `servicio-donaciones/src/main/resources/db/donaciones.sql`) se montan en `docker-entrypoint-initdb.d/` y corren solo la primera vez que se crea el volumen de MySQL. Hibernate arranca con `ddl-auto=validate`: no crea ni modifica tablas, solo valida que las entidades coincidan con lo que generaron los scripts.
+Los esquemas de Notificaciones, Incentivos y Donaciones se montan en `docker-entrypoint-initdb.d/` y corren solo la primera vez que se crea el volumen de MySQL. Hibernate arranca con `ddl-auto=validate`: no crea ni modifica tablas, solo valida que las entidades coincidan con lo que generaron los scripts.
 
 El de Notificaciones es `servicio-notificaciones/src/main/resources/db/notificaciones.sql`. Si tu volumen de MySQL ya existía antes de que se agregara, ejecutalo una vez a mano desde Adminer (SQL command) o recreá el volumen con `docker compose -f docker-compose.integration.yml down -v` (borra todos los datos).
 
@@ -424,7 +426,7 @@ En la consola (http://localhost:8180, realm `master`, y después cambiar a `dona
 6. **Users → Add user**, uno por rol, con contraseña no temporal (Credentials → Temporary Off) y el rol de realm en Role mapping:
    - uno con `ADMIN`, otro con `DONANTE` y otro con `BENEFICIARIA`.
 
-Los lanzadores toman automáticamente `KEYCLOAK_WEB_CLIENT_SECRET` de `keycloak/.env` y lo presentan al cliente web como `KEYCLOAK_CLIENT_SECRET`. También asignan el puerto de cada módulo, incluido Logística en 8083. Si se arranca el cliente a mano, en esa terminal:
+Los lanzadores toman automáticamente `KEYCLOAK_WEB_CLIENT_SECRET` de `keycloak/.env` y lo presentan al cliente web como `KEYCLOAK_CLIENT_SECRET`. También asignan el puerto de cada módulo local. Si se arranca el cliente a mano, en esa terminal:
 
 ```powershell
 $env:KEYCLOAK_CLIENT_SECRET = "<el secret de la consola>"
@@ -500,11 +502,11 @@ La pantalla de login muestra el botón de Google debajo del formulario, con el e
 
 ## Seguridad de las APIs
 
-Los cuatro servicios validan el access token de Keycloak (firma, vencimiento e issuer `http://localhost:8180/realms/donatrack`) solo con `SEGURIDAD_HABILITADA=true`. La aplicación mantiene `false` como valor por defecto para desarrollo, tests y el despliegue de Logística en Render. Al iniciar con `run-servicios` y un `keycloak/.env` configurado, la seguridad queda habilitada en los módulos salvo que el `.env` propio de un servicio la establezca explícitamente en `false`. Para arrancarlos manualmente, poner `SEGURIDAD_HABILITADA=true` en los cuatro servicios y en `servicio-web`.
+Las tres APIs locales validan el access token de Keycloak (firma, vencimiento e issuer `http://localhost:8180/realms/donatrack`) solo con `SEGURIDAD_HABILITADA=true`. La aplicación mantiene `false` como valor por defecto para desarrollo, tests y el despliegue de Logística en Render. Al iniciar con `run-servicios` y un `keycloak/.env` configurado, la seguridad queda habilitada en los módulos salvo que el `.env` propio de un servicio la establezca explícitamente en `false`. Para arrancarlos manualmente, poner `SEGURIDAD_HABILITADA=true` en los tres servicios locales y en `servicio-web`.
 
 Quedan públicos sin token: Swagger, `/actuator/health`, `/ping` y `/api/publico/**` de Donaciones; `GET /api/ranking/**` de Incentivos (lo consulta n8n); el link de seguimiento `GET /api/rutas/{id}/seguimiento` y el callback del planificador de Logística. Las reglas por endpoint están en `SeguridadApiConfig` de cada servicio (D-045).
 
-Las tareas automáticas siguen funcionando con un token propio (client_credentials): Donaciones → Logística (lotes y eventos) y Donaciones → Incentivos (perfil y actividad); Incentivos → Donaciones (consulta de un donante). El proveedor alternativo de Logística, que no es nuestro, nunca recibe el token.
+Donaciones e Incentivos intercambian tokens de servicio. La Logística pública de Render no recibe credenciales de la VM.
 
 Swagger con la seguridad habilitada: las operaciones protegidas responden 401 porque Swagger no pide token. Para probarlas, usar la web o deshabilitar la seguridad.
 

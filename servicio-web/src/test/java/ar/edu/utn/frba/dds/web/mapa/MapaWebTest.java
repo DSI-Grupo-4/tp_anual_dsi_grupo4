@@ -31,8 +31,12 @@ class MapaWebTest {
         @Autowired
         MockMvc mvc;
 
+        @MockitoBean
+        MapaPublico mapa;
+
         @Test
         void sinCoordenadasElMapaSeMuestraVacioConAvisoYCargaLeaflet() throws Exception {
+            when(mapa.entregasRealizadas()).thenReturn(new MarcadoresMapa(List.of(), MarcadoresMapa.Origen.SIN_COORDENADAS));
             mvc.perform(get("/mapa"))
                     .andExpect(status().isOk())
                     .andExpect(content().string(allOf(
@@ -90,6 +94,16 @@ class MapaWebTest {
                             containsString("&quot;titulo&quot;:&quot;&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;&quot;"),
                             not(containsString("<script>alert(1)")),
                             containsString("&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;"),
+                            not(containsString("las ubicaciones se están incorporando")))));
+        }
+
+        @Test
+        void siElServicioFallaLaPaginaLoDistingueDeLaFaltaDeCoordenadas() throws Exception {
+            when(mapa.entregasRealizadas()).thenReturn(new MarcadoresMapa(List.of(), MarcadoresMapa.Origen.NO_DISPONIBLE));
+            mvc.perform(get("/mapa"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(allOf(
+                            containsString("No pudimos cargar las entregas del mapa"),
                             not(containsString("las ubicaciones se están incorporando")))));
         }
 

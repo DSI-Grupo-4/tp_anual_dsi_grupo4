@@ -20,6 +20,12 @@ public class EntregasPublicasController {
         this.consultas = consultas;
     }
 
+    @Operation(summary = "Entregas realizadas con ubicación", description = "Para el mapa público, sin exigir foto ni limitar a las últimas 100 entregas.")
+    @GetMapping("/mapa")
+    public List<EntregaPublicaDTO> paraMapa() {
+        return consultas.paraMapa();
+    }
+
     @Operation(summary = "Entregas realizadas y con foto", description = "Las más recientes primero, hasta el límite pedido.")
     @GetMapping
     public List<EntregaPublicaDTO> conFoto(@RequestParam(defaultValue = "100") int limite) {
