@@ -3,6 +3,7 @@ package ar.edu.utn.frba.dds.web.navegacion;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -35,7 +36,7 @@ class SeccionesPrivadasControllerTest {
                 .andExpect(content().string(allOf(
                         containsString("Sección en construcción"),
                         containsString("href=\"/admin/camiones\""),
-                        containsString("href=\"/admin/donaciones\"\n             aria-current=\"page\""),
+                        matchesPattern("(?s).*href=\"/admin/donaciones\"\\s+aria-current=\"page\".*"),
                         not(containsString("href=\"/donante/incentivos\"")))));
     }
 }

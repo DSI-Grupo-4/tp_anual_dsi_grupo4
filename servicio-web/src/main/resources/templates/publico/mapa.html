@@ -25,6 +25,11 @@
       <div class="banner__contenido" th:text="#{mapa.sin-coordenadas}">Sin coordenadas</div>
     </div>
 
+    <div class="banner banner--advertencia" role="status" th:if="${mapaEntregas.origen.name() == 'NO_DISPONIBLE'}">
+      <th:block th:replace="~{fragments/comunes :: icono('info')}"/>
+      <div class="banner__contenido" th:text="#{mapa.no-disponible}">Mapa no disponible</div>
+    </div>
+
     <section th:replace="~{fragments/mapa :: mapa('mapa-entregas', #{mapa.nombre-accesible}, ${mapaEntregas.marcadores}, @{/mapa/entregas.json}, 0)}"></section>
   </div>
 </th:block>

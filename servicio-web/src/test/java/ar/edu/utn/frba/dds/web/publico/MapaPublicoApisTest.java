@@ -26,7 +26,7 @@ class MapaPublicoApisTest {
 
     @Test
     void muestraUnMarcadorPorEntregaConCoordenadasConElNombreDeLaEntidad() {
-        when(logistica.entregasPublicas(100)).thenReturn(List.of(
+        when(logistica.entregasParaMapa()).thenReturn(List.of(
                 new EntregaPublicaApi(1, 15, 3, LocalDateTime.of(2026, 11, 3, 17, 30), -34.348, -58.795, List.of()),
                 new EntregaPublicaApi(2, 16, 4, LocalDateTime.of(2026, 11, 1, 10, 0), null, null, List.of())));
         when(donaciones.entidades()).thenReturn(List.of(
@@ -48,7 +48,7 @@ class MapaPublicoApisTest {
 
     @Test
     void sinNingunaEntregaConCoordenadasElOrigenEsSinCoordenadas() {
-        when(logistica.entregasPublicas(100)).thenReturn(List.of(
+        when(logistica.entregasParaMapa()).thenReturn(List.of(
                 new EntregaPublicaApi(1, 15, 3, LocalDateTime.now(), null, null, List.of())));
 
         MarcadoresMapa resultado = mapa.entregasRealizadas();
@@ -58,18 +58,18 @@ class MapaPublicoApisTest {
     }
 
     @Test
-    void siLogisticaNoRespondeElMapaQuedaVacioSinCoordenadas() {
-        when(logistica.entregasPublicas(100)).thenThrow(new BackendNoDisponibleException(ServicioBackend.LOGISTICA, 0, null));
+    void siLogisticaNoRespondeElMapaInformaQueNoEstaDisponible() {
+        when(logistica.entregasParaMapa()).thenThrow(new BackendNoDisponibleException(ServicioBackend.LOGISTICA, 0, null));
 
         MarcadoresMapa resultado = mapa.entregasRealizadas();
 
-        assertThat(resultado.origen()).isEqualTo(MarcadoresMapa.Origen.SIN_COORDENADAS);
+        assertThat(resultado.origen()).isEqualTo(MarcadoresMapa.Origen.NO_DISPONIBLE);
         assertThat(resultado.marcadores()).isEmpty();
     }
 
     @Test
     void siDonacionesNoRespondeElMarcadorQuedaConTituloYDetalleGenerico() {
-        when(logistica.entregasPublicas(100)).thenReturn(List.of(
+        when(logistica.entregasParaMapa()).thenReturn(List.of(
                 new EntregaPublicaApi(1, 15, 3, LocalDateTime.now(), -34.348, -58.795, List.of())));
         when(donaciones.entidades()).thenThrow(new BackendNoDisponibleException(ServicioBackend.DONACIONES, 0, null));
         when(donaciones.donaciones()).thenThrow(new BackendNoDisponibleException(ServicioBackend.DONACIONES, 0, null));

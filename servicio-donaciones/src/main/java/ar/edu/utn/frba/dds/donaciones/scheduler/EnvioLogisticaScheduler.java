@@ -48,7 +48,9 @@ public class EnvioLogisticaScheduler {
             } catch (RuntimeException error) {
                 logger.warn("No se pudo enviar el lote (página {}) a ningún proveedor logístico: {}",
                         page, error.getMessage());
-                return; // no seguimos pidiendo más páginas si el proveedor está caído
+                throw new IllegalStateException(
+                        "No se pudo enviar el lote a Logística. Revisá el servicio y volvé a intentar; puede haber lotes anteriores enviados.",
+                        error);
             }
 
             if (lote.size() < TAMANIO_LOTE) {

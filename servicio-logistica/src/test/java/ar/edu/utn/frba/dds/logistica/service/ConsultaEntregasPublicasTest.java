@@ -66,6 +66,28 @@ class ConsultaEntregasPublicasTest {
     }
 
     @Test
+    void elEndpointDelMapaIncluyeMasDeCienEntregasAunqueNoTenganFoto() throws Exception {
+        Direccion direccion = new Direccion("Sede", "1", null);
+        direccion.setLatitud(-34.6);
+        direccion.setLongitud(-58.4);
+        var ubicables = java.util.stream.IntStream.rangeClosed(1, 101)
+                .mapToObj(id -> entregada(id, id, 1, direccion)).toList();
+        ubicables.get(0).setFotos(null); // Documentos antiguos sin lista de fotos.
+        var todas = new java.util.ArrayList<>(ubicables);
+        todas.add(entregada(102, 102, 1, null));
+        when(entregas.findByEstadoEntregaInOrderByIdEntrega(List.of(EstadoEntrega.ENTREGADA)))
+                .thenReturn(todas);
+        var mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(
+                new ar.edu.utn.frba.dds.logistica.controller.EntregasPublicasController(consulta)).build();
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/publico/entregas/mapa"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.length()").value(101))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].fotos").isEmpty())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[100].idEntrega").value(101));
+    }
+
+    @Test
     void rechazaUnLimiteFueraDeRango() {
         assertThatThrownBy(() -> consulta.conFoto(0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> consulta.conFoto(101)).isInstanceOf(IllegalArgumentException.class);

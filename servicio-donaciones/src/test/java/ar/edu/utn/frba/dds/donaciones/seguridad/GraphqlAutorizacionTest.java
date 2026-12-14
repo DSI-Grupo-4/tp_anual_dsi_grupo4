@@ -38,7 +38,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * respuesta asincrónica que esperar (asyncStarted nunca se cumple) y el verify no necesita timeout.
  */
 @WebMvcTest(controllers = DonacionesGraphqlController.class, properties = "donatrack.seguridad.habilitada=true")
-@Import(SeguridadApiConfig.class)
+@Import({SeguridadApiConfig.class, ar.edu.utn.frba.dds.donaciones.graphql.CostoGraphqlConfig.class})
 @ImportAutoConfiguration({GraphQlAutoConfiguration.class, GraphQlWebMvcAutoConfiguration.class})
 class GraphqlAutorizacionTest {
 
@@ -127,5 +127,18 @@ class GraphqlAutorizacionTest {
                 .andExpect(jsonPath("$.data.donaciones.totalElements").value(0));
 
         verify(consultas).donaciones("", null, null, null, null, null, 0, 20);
+    }
+
+    @Test
+    void rechazaCostoExcesivoPorHttpAntesDeConsultarAunqueSeaAdmin() throws Exception {
+        String campos = java.util.stream.IntStream.range(0, 30)
+                .mapToObj(i -> "d" + i + ":donaciones{totalElements}")
+                .collect(java.util.stream.Collectors.joining(" "));
+        mvc.perform(post("/graphql").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"query\":\"{" + campos + "}\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.errors[0].extensions.code").value("QUERY_COST_LIMIT_EXCEEDED"));
+        verifyNoInteractions(consultas, necesidades);
     }
 }

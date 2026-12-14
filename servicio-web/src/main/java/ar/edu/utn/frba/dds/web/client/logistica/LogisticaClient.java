@@ -21,7 +21,13 @@ public class LogisticaClient {
         return http.get().uri("/api/entregas").retrieve().body(new ParameterizedTypeReference<>() { });
     }
 
-    /** GET /api/publico/entregas: para la galería y el mapa de la landing. Es pública, no exige ningún token. */
+    /** Entregas ubicables para el mapa, sin el filtro de fotos de la galería. */
+    public List<EntregaPublicaApi> entregasParaMapa() {
+        return http.get().uri("/api/publico/entregas/mapa")
+                .retrieve().body(new ParameterizedTypeReference<>() { });
+    }
+
+    /** GET /api/publico/entregas: para la galería de la landing. Es pública, no exige ningún token. */
     public List<EntregaPublicaApi> entregasPublicas(int limite) {
         return http.get().uri("/api/publico/entregas?limite={limite}", limite)
                 .retrieve().body(new ParameterizedTypeReference<>() { });
