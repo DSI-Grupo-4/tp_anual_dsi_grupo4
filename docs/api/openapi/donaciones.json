@@ -1,1 +1,3582 @@
-{"openapi":"3.1.0","info":{"title":"DonaTrack - Servicio de Donaciones","description":"Gestión de personas donantes (humanas y jurídicas, con importación masiva por CSV), entidades beneficiarias y sus necesidades, y donaciones con la trazabilidad de sus estados. Incluye la asignación de donaciones a entidades, el envío de lotes al servicio de logística, el alta de cuentas de usuario y las consultas del panel de administración. Además de esta API REST, el servicio expone una API GraphQL en /graphql.","version":"1.0"},"servers":[{"url":"http://localhost:8080","description":"Generated server url"}],"security":[{"keycloak":["openid"]}],"tags":[{"name":"Necesidades","description":"Necesidades materiales (recurrentes y extraordinarias) de una entidad beneficiaria"},{"name":"Portal de la entidad beneficiaria","description":"Donaciones asignadas a una entidad beneficiaria, para su portal"},{"name":"Estado del servicio","description":"Verificación de que el servicio está activo"},{"name":"Administración","description":"Consultas paginadas y con filtros para el panel de administración"},{"name":"Entidades beneficiarias","description":"Gestión de entidades beneficiarias registradas"},{"name":"Datos públicos","description":"Información pública de la plataforma, accesible sin autenticación"},{"name":"Portal del donante","description":"Consultas de una persona donante sobre sus propias donaciones y los camiones que las trasladan"},{"name":"Asignaciones","description":"Ejecución a demanda de los algoritmos de asignación sobre un ítem hipotético"},{"name":"Donantes","description":"Alta, edición e importación masiva por CSV de personas donantes (humanas o jurídicas)"},{"name":"Catálogo de entidades","description":"Ficha pública para quien dona"},{"name":"Solicitudes de donación","description":"Carga original (antes de segmentar) de una donación"},{"name":"Cuentas","description":"Vínculo entre las cuentas de Keycloak y los donantes o entidades beneficiarias"},{"name":"Donaciones","description":"Alta por carga múltiple, segmentación, estados y matchmaking de donaciones"},{"name":"Integración con Logística","description":"Ejecución manual de los procesos programados que envían donaciones a logística y consumen sus eventos"}],"paths":{"/api/entidades/{id}":{"get":{"tags":["Entidades beneficiarias"],"summary":"Obtener una entidad beneficiaria","description":"Devuelve los datos de una entidad beneficiaria. 404 si no existe.","operationId":"obtenerPorId","parameters":[{"name":"id","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}}}}},"put":{"tags":["Entidades beneficiarias"],"summary":"Actualizar una entidad beneficiaria","description":"Reemplaza los datos de una entidad beneficiaria.","operationId":"actualizar","parameters":[{"name":"id","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}}}}},"delete":{"tags":["Entidades beneficiarias"],"summary":"Dar de baja una entidad beneficiaria","description":"Baja lógica: la entidad no se borra físicamente. Se eliminan solo las necesidades sin donación asociada ni cantidad recibida; las vinculadas a donaciones se conservan y dejan de estar disponibles para nuevas asignaciones. Las entregas ya en curso siguen su circuito normal.","operationId":"eliminar","parameters":[{"name":"id","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"204":{"description":"No Content"}}}},"/api/entidades/{entidadId}/necesidades/{necesidadId}":{"put":{"tags":["Necesidades"],"summary":"Actualizar una necesidad","description":"Modifica una necesidad de la entidad indicada.","operationId":"actualizar_1","parameters":[{"name":"entidadId","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1},{"name":"necesidadId","in":"path","description":"ID de la necesidad","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/NecesidadDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/NecesidadDTO"}}}}}},"delete":{"tags":["Necesidades"],"summary":"Eliminar una necesidad","description":"Elimina una necesidad de la entidad indicada. 409 si alguna donación ya fue asignada a esa necesidad, para no perder la trazabilidad.","operationId":"eliminar_1","parameters":[{"name":"entidadId","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1},{"name":"necesidadId","in":"path","description":"ID de la necesidad","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"204":{"description":"No Content"}}}},"/api/donantes/{id}":{"get":{"tags":["Donantes"],"summary":"Obtener un donante","description":"Devuelve los datos de una persona donante. 404 si no existe.","operationId":"obtenerPorId_1","parameters":[{"name":"id","in":"path","description":"ID del donante","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonanteDTO"}}}}}},"put":{"tags":["Donantes"],"summary":"Actualizar un donante","description":"Reemplaza los datos de una persona donante.","operationId":"actualizar_2","parameters":[{"name":"id","in":"path","description":"ID del donante","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/DonanteDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonanteDTO"}}}}}},"delete":{"tags":["Donantes"],"summary":"Dar de baja un donante","description":"Baja lógica: el donante no se borra físicamente, conserva todas sus solicitudes y donaciones históricas. Queda inactivo (no puede registrar nuevas solicitudes/donaciones ni modificar sus datos); los procesos de donaciones ya en curso no se ven afectados.","operationId":"eliminar_2","parameters":[{"name":"id","in":"path","description":"ID del donante","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"204":{"description":"No Content"}}}},"/api/donaciones/{id}":{"get":{"tags":["Donaciones"],"summary":"Obtener una donación","description":"Devuelve una donación con su estado actual. 404 si no existe.","operationId":"obtenerPorId_2","parameters":[{"name":"id","in":"path","description":"ID de la donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonacionDTO"}}}}}},"put":{"tags":["Donaciones"],"summary":"Actualizar los ítems de una donación","description":"Reemplaza todos los items de una donación EN_DEPOSITO. Deben conservar una única clave de segmentación; conserva origen e historial.","operationId":"actualizar_3","parameters":[{"name":"id","in":"path","description":"ID de la donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ActualizarDonacionDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonacionDTO"}}}}}},"delete":{"tags":["Donaciones"],"summary":"Eliminar una donación","description":"Solo se puede eliminar una donación EN_DEPOSITO (409 en cualquier otro estado). Sus ítems se retiran del depósito.","operationId":"eliminar_3","parameters":[{"name":"id","in":"path","description":"ID de la donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"204":{"description":"No Content"}}}},"/api/logistica/enviar-pendientes":{"post":{"tags":["Integración con Logística"],"summary":"Enviar a logística las donaciones pendientes","description":"Requiere Logística levantada y donaciones asignadas con dirección y dimensiones completas.","operationId":"enviarPendientes","responses":{"200":{"description":"OK"}}}},"/api/logistica/consumir-eventos":{"post":{"tags":["Integración con Logística"],"summary":"Consumir los eventos de logística","description":"Requiere Logística levantada; aplica sus eventos pendientes a las donaciones.","operationId":"consumirEventos","responses":{"200":{"description":"OK"}}}},"/api/entidades":{"get":{"tags":["Entidades beneficiarias"],"summary":"Listar entidades beneficiarias","description":"Devuelve todas las entidades beneficiarias registradas.","operationId":"obtenerTodas","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}}}}}},"post":{"tags":["Entidades beneficiarias"],"summary":"Dar de alta una entidad beneficiaria","description":"Registra una entidad beneficiaria nueva.","operationId":"crear","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}}}}}},"/api/entidades/{id}/representantes":{"post":{"tags":["Entidades beneficiarias"],"summary":"Agregar un representante a una entidad","description":"Suma un representante con su propio correo, sin reemplazar a los actuales. Lo puede pedir un ADMIN o un representante de esta entidad. No otorga ADMIN.","operationId":"agregarRepresentante","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PersonaHumanaDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}}}}}},"/api/entidades/{entidadId}/necesidades/recurrentes":{"post":{"tags":["Necesidades"],"summary":"Dar de alta una necesidad recurrente","description":"Registra una necesidad material que la entidad tiene en forma periódica.","operationId":"crearRecurrente","parameters":[{"name":"entidadId","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/NecesidadRecurrenteDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/NecesidadDTO"}}}}}}},"/api/entidades/{entidadId}/necesidades/extraordinarias":{"post":{"tags":["Necesidades"],"summary":"Dar de alta una necesidad extraordinaria","description":"Registra una necesidad material puntual de la entidad.","operationId":"crearExtraordinaria","parameters":[{"name":"entidadId","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/NecesidadExtraordinariaDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/NecesidadDTO"}}}}}}},"/api/donantes/{id}/interacciones":{"post":{"tags":["Donantes"],"summary":"Registrar interacción","description":"Invocar al iniciar sesión o realizar una interacción del usuario. Reinicia el plazo de inactividad; no enviar automáticamente por tareas del servidor.","operationId":"registrarInteraccion","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"204":{"description":"No Content"}}}},"/api/donantes/juridicos":{"post":{"tags":["Donantes"],"summary":"Dar de alta un donante jurídico","description":"Registra una persona jurídica donante: razón social, tipo, rubro y medios de contacto.","operationId":"crearJuridico","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PersonaJuridicaDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonanteDTO"}}}}}}},"/api/donantes/importar":{"post":{"tags":["Donantes"],"summary":"Importar donantes desde un CSV","description":"Seleccionar el archivo CSV de ejemplo en src/data. Devuelve solo la cantidad importada, no el detalle de cada donante (evita la latencia de serializar miles de registros) -- para consultarlos, usar GET /api/donantes.","operationId":"importar","requestBody":{"content":{"multipart/form-data":{"schema":{"type":"object","properties":{"archivo":{"type":"string","format":"binary","description":"Seleccionar CSV UTF-8; ejemplo incluido en servicio-donaciones/src/data."}},"required":["archivo"]}}}},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ImportacionDonantesDTO"}}}}}}},"/api/donantes/humanos":{"post":{"tags":["Donantes"],"summary":"Dar de alta un donante humano","description":"Registra una persona humana donante con sus datos personales, su dirección y sus medios de contacto (el email es obligatorio).","operationId":"crearHumano","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PersonaHumanaDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonanteDTO"}}}}}}},"/api/donaciones":{"get":{"tags":["Donaciones"],"summary":"Listar donaciones","description":"Devuelve todas las donaciones registradas con su estado actual.","operationId":"obtenerTodas_1","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/DonacionDTO"}}}}}}},"post":{"tags":["Donaciones"],"summary":"Cargar una donación","description":"Crear antes un donante. Valida toda la carga y agrupa por subcategoría, unidad, condición y vencimiento.","operationId":"crear_1","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CargaDonacionDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/DonacionDTO"}}}}}}}},"/api/donaciones/{id}/asignar":{"post":{"tags":["Donaciones"],"summary":"Asignar una donación a una entidad beneficiaria","description":"Confirma la entidad final. Requiere haber corrido antes GET /{id}/candidatas: 409 si todavía no se ejecutó el matchmaking, 400 si la entidad no apareció en ninguna de sus 3 listas. Si la entidad tiene una necesidad pendiente de la misma subcategoría y unidad, se vincula y se descuenta la cantidad contra ella automáticamente.","operationId":"asignar","parameters":[{"name":"id","in":"path","description":"ID de la donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/AsignarEntidadDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonacionDTO"}}}}}}},"/api/cuentas/vincular":{"post":{"tags":["Cuentas"],"summary":"Vincular mi cuenta","description":"Busca donantes y entidades cuyo email (propio o de un representante) coincide con el email verificado del token y agrega a la cuenta el rol y el atributo correspondiente. Hay que volver a iniciar sesión para ver los cambios en el token.","operationId":"vincular","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/Vinculacion"}}}}}}},"/api/cuentas/sincronizar":{"post":{"tags":["Cuentas"],"summary":"Sincronizar todas las cuentas","description":"Encola todos los donantes y entidades para crear o completar sus cuentas en Keycloak. Sirve para los datos cargados antes de habilitar la seguridad.","operationId":"sincronizar","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"object","additionalProperties":{"type":"integer","format":"int32"}}}}}}}},"/api/cuentas/registro/entidad":{"post":{"tags":["Cuentas"],"summary":"Registrar una entidad nueva","description":"Crea una entidad beneficiaria cuyo primer representante es el email verificado del token. No reclama una entidad ya cargada ni otorga ADMIN. Hay que volver a iniciar sesión para ver el rol.","operationId":"registrarEntidad","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}}}}}}},"/api/cuentas/registro/donante":{"post":{"tags":["Cuentas"],"summary":"Registrar mi usuario como donante","description":"Crea un donante humano con el email verificado del token y le asigna el rol DONANTE. No reclama un donante ya cargado ni otorga ADMIN. Hay que volver a iniciar sesión para ver el rol.","operationId":"registrarDonante","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PersonaHumanaDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonanteDTO"}}}}}}},"/api/cuentas/registro/donante-juridico":{"post":{"tags":["Cuentas"],"summary":"Registrar una organización donante","description":"Crea un donante jurídico con un único representante: el email verificado del token. No reclama una organización ya cargada ni otorga ADMIN. Hay que volver a iniciar sesión para ver el rol.","operationId":"registrarDonanteJuridico","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PersonaJuridicaDTO"}}},"required":true},"responses":{"201":{"description":"Created","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonanteDTO"}}}}}}},"/api/asignaciones/candidatas":{"post":{"tags":["Asignaciones"],"summary":"Calcular candidatas para un ítem hipotético","description":"Ejecuta los algoritmos de asignación sobre un ítem que no está cargado como donación, para ver qué entidades beneficiarias serían candidatas. No modifica datos.","operationId":"obtenerCandidatas","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/SolicitudAsignacionDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ResultadoMatchmakingDTO"}}}}}}},"/api/entidades/{id}/reactivar":{"patch":{"tags":["Entidades beneficiarias"],"summary":"Reactivar una entidad beneficiaria","description":"Única operación de modificación permitida sobre una entidad inactiva (dada de baja lógica con DELETE).","operationId":"reactivar","parameters":[{"name":"id","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"204":{"description":"No Content"}}}},"/api/donantes/{id}/reactivar":{"patch":{"tags":["Donantes"],"summary":"Reactivar un donante","description":"Única operación de modificación permitida sobre un donante inactivo (dado de baja lógica con DELETE).","operationId":"reactivar_1","parameters":[{"name":"id","in":"path","description":"ID del donante","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"204":{"description":"No Content"}}}},"/api/donaciones/{id}/estado":{"patch":{"tags":["Donaciones"],"summary":"Cambiar el estado de una donación","description":"Ejemplo posterior a asignar: LISTA_PARA_ENTREGAR. Luego EN_TRASLADO y ENTREGADA. ENTREGA_FALLIDA requiere justificación.","operationId":"cambiarEstado","parameters":[{"name":"id","in":"path","description":"ID de la donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CambioEstadoDTO"}}},"required":true},"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonacionDTO"}}}}}}},"/ping":{"get":{"tags":["Estado del servicio"],"summary":"Verificar que el servicio está activo","description":"Devuelve un texto fijo si el servicio está levantado.","operationId":"ping","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"string"}}}}}}},"/api/publico/donaciones/destacadas":{"get":{"tags":["Datos públicos"],"summary":"Listar donaciones destacadas","description":"Donaciones entregadas en los últimos 30 días, de la más reciente a la más antigua, sin datos que identifiquen a quien donó. El parámetro limite va de 1 a 20.","operationId":"destacadas","parameters":[{"name":"limite","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":6}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/DonacionDestacadaDTO"}}}}}}}},"/api/entidades/{id}/donaciones":{"get":{"tags":["Portal de la entidad beneficiaria"],"summary":"Donaciones asignadas a la entidad","description":"De la más reciente a la más antigua. 404 si la entidad no existe.","operationId":"listar","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/DonacionDTO"}}}}}}}},"/api/entidades/{entidadId}/necesidades":{"get":{"tags":["Necesidades"],"summary":"Listar las necesidades de una entidad","description":"Devuelve las necesidades materiales, recurrentes y extraordinarias, de la entidad beneficiaria indicada.","operationId":"obtenerPorEntidad","parameters":[{"name":"entidadId","in":"path","description":"ID de la entidad beneficiaria","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/NecesidadDTO"}}}}}}}},"/api/donantes":{"get":{"tags":["Donantes"],"summary":"Listar donantes","description":"Devuelve todas las personas donantes registradas, humanas y jurídicas.","operationId":"obtenerTodos","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/DonanteDTO"}}}}}}}},"/api/donantes/{id}/donaciones":{"get":{"tags":["Portal del donante"],"summary":"Donaciones del donante","description":"Paginadas, de la más reciente a la más antigua. Filtros opcionales: texto en la descripción de los bienes (q), estado, categoría, subcategoría y entidad destino (entidadId). 404 si el donante no existe.","operationId":"listar_1","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}},{"name":"q","in":"query","required":false,"schema":{"type":"string","default":""}},{"name":"estado","in":"query","required":false,"schema":{"type":"string","enum":["EN_DEPOSITO","ASIGNACION_REALIZADA","LISTA_PARA_ENTREGAR","EN_TRASLADO","ENTREGADA","ENTREGA_FALLIDA","VENCIDA"]}},{"name":"categoria","in":"query","required":false,"schema":{"type":"string","enum":["ALIMENTOS","MOBILIARIO","VESTIMENTA"]}},{"name":"subcategoria","in":"query","required":false,"schema":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]}},{"name":"entidadId","in":"query","required":false,"schema":{"type":"integer","format":"int64"}},{"name":"page","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":0}},{"name":"size","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":20}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PaginaDTODonacionDTO"}}}}}}},"/api/donantes/{id}/donaciones/{donacionId}":{"get":{"tags":["Portal del donante"],"summary":"Una donación del donante","description":"404 si el donante no existe o si la donación es de otro donante.","operationId":"detalle","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}},{"name":"donacionId","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/DonacionDTO"}}}}}}},"/api/donantes/{id}/donaciones/{donacionId}/historial":{"get":{"tags":["Portal del donante"],"summary":"Historial de estados de una donación del donante","description":"404 si el donante no existe o si la donación es de otro donante.","operationId":"historial","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}},{"name":"donacionId","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/TimeStampDTO"}}}}}}}},"/api/donantes/{id}/donaciones/resumen":{"get":{"tags":["Portal del donante"],"summary":"Cantidad de donaciones del donante por estado","description":"Incluye todos los estados, aunque tengan 0. 404 si el donante no existe.","operationId":"resumen","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"object","additionalProperties":{"type":"integer","format":"int64"}}}}}}}},"/api/donantes/{id}/camiones":{"get":{"tags":["Portal del donante"],"summary":"Camiones que llevan donaciones en traslado de este donante","operationId":"camiones","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/CamionEnCursoDTO"}}}}}}}},"/api/donaciones/{id}/historial":{"get":{"tags":["Donaciones"],"summary":"Obtener el historial de estados de una donación","description":"Devuelve cada cambio de estado de la donación con su fecha y hora.","operationId":"historial_1","parameters":[{"name":"id","in":"path","description":"ID de la donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/TimeStampDTO"}}}}}}}},"/api/donaciones/{id}/candidatas":{"get":{"tags":["Donaciones"],"summary":"Calcular las entidades candidatas para una donación","description":"Ejecuta a demanda los algoritmos de Compatibilidad Semántica y Prioridad a sub-atendidos sobre esta donación y guarda el resultado (las 3 listas, sin colapsar) como el matchmaking vigente para /asignar. Usar antes de asignar: /asignar solo acepta una entidad que haya aparecido en alguna de estas 3 listas.","operationId":"candidatas","parameters":[{"name":"id","in":"path","description":"ID de la donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ResultadoMatchmakingDTO"}}}}}}},"/api/donaciones/{id}/candidatas/ultimo":{"get":{"tags":["Donaciones"],"summary":"Obtener el último resultado de candidatas","description":"Devuelve el último cálculo de entidades candidatas hecho con GET /api/donaciones/{id}/candidatas, sin volver a ejecutarlo. Respuesta vacía si todavía no se calculó.","operationId":"ultimoResultado","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/ResultadoMatchmakingDTO"}}}}}}},"/api/donaciones/pendientes":{"get":{"tags":["Donaciones"],"summary":"Listar donaciones pendientes de planificación","description":"Donaciones en estado ASIGNACION_REALIZADA, con entidad beneficiaria asignada, que todavía no se enviaron a planificar rutas. Paginado, con un máximo de 100 por página.","operationId":"obtenerPendientes","parameters":[{"name":"page","in":"query","description":"Página comenzando en cero.","required":false,"schema":{"type":"integer","format":"int32","default":0},"example":0},{"name":"size","in":"query","description":"Cantidad por página (1 a 100).","required":false,"schema":{"type":"integer","format":"int32","default":100},"example":20}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/DonacionPendienteDTO"}}}}}}}},"/api/catalogo/entidades":{"get":{"tags":["Catálogo de entidades"],"summary":"Entidades activas, sin datos de contacto","operationId":"activas","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/FichaPublicaEntidadDTO"}}}}}}}},"/api/catalogo/entidades/{id}":{"get":{"tags":["Catálogo de entidades"],"summary":"Ficha de una entidad, sin calle ni representantes","operationId":"ficha","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/FichaPublicaEntidadDTO"}}}}}}},"/api/catalogo/entidades/{id}/necesidades":{"get":{"tags":["Catálogo de entidades"],"summary":"Necesidades abiertas de una entidad activa","operationId":"necesidadesAbiertas","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"integer","format":"int64"}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/NecesidadDTO"}}}}}}}},"/api/administracion/resumen":{"get":{"tags":["Administración"],"summary":"Obtener el resumen del panel","description":"Cantidad de donantes activos, entidades activas, donaciones en depósito y donaciones asignadas.","operationId":"resumen_1","responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"type":"object","additionalProperties":{"type":"integer","format":"int64"}}}}}}}},"/api/administracion/entidades":{"get":{"tags":["Administración"],"summary":"Buscar entidades beneficiarias","description":"Listado paginado de entidades beneficiarias, con búsqueda por texto y filtro por activa o inactiva.","operationId":"entidades","parameters":[{"name":"q","in":"query","required":false,"schema":{"type":"string","default":""}},{"name":"activa","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"page","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":0}},{"name":"size","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":20}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PaginaDTOEntidadBeneficiariaDTO"}}}}}}},"/api/administracion/donantes":{"get":{"tags":["Administración"],"summary":"Buscar donantes","description":"Listado paginado de donantes, con búsqueda por texto y filtro por activo o inactivo.","operationId":"donantes","parameters":[{"name":"q","in":"query","required":false,"schema":{"type":"string","default":""}},{"name":"activo","in":"query","required":false,"schema":{"type":"boolean"}},{"name":"page","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":0}},{"name":"size","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":20}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PaginaDTODonanteDTO"}}}}}}},"/api/administracion/donaciones":{"get":{"tags":["Administración"],"summary":"Buscar donaciones","description":"Listado paginado de donaciones, con búsqueda por texto y filtros por estado, categoría, subcategoría, donante, entidad y rango de fechas.","operationId":"donaciones","parameters":[{"name":"q","in":"query","required":false,"schema":{"type":"string","default":""}},{"name":"estado","in":"query","required":false,"schema":{"type":"string","enum":["EN_DEPOSITO","ASIGNACION_REALIZADA","LISTA_PARA_ENTREGAR","EN_TRASLADO","ENTREGADA","ENTREGA_FALLIDA","VENCIDA"]}},{"name":"categoria","in":"query","required":false,"schema":{"type":"string","enum":["ALIMENTOS","MOBILIARIO","VESTIMENTA"]}},{"name":"subcategoria","in":"query","required":false,"schema":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]}},{"name":"donanteId","in":"query","required":false,"schema":{"type":"integer","format":"int64"}},{"name":"entidadId","in":"query","required":false,"schema":{"type":"integer","format":"int64"}},{"name":"desde","in":"query","required":false,"schema":{"type":"string","format":"date"}},{"name":"hasta","in":"query","required":false,"schema":{"type":"string","format":"date"}},{"name":"page","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":0}},{"name":"size","in":"query","required":false,"schema":{"type":"integer","format":"int32","default":20}}],"responses":{"200":{"description":"OK","content":{"*/*":{"schema":{"$ref":"#/components/schemas/PaginaDTODonacionDTO"}}}}}}},"/api/solicitudes/{id}":{"delete":{"tags":["Solicitudes de donación"],"summary":"Eliminar una solicitud de donación","description":"Borrado físico, solo si la solicitud todavía no generó ninguna Donacion (el alta actual segmenta y registra la/s Donacion en el mismo paso, así que esto es poco frecuente en el flujo normal). Devuelve 409 si ya generó alguna. Borra también sus ItemDonado.","operationId":"eliminar_4","parameters":[{"name":"id","in":"path","description":"ID de la solicitud de donación","required":true,"schema":{"type":"integer","format":"int64"},"example":1}],"responses":{"204":{"description":"No Content"}}}}},"components":{"schemas":{"CiudadDTO":{"type":"object","properties":{"nombre":{"type":"string"},"provincia":{"$ref":"#/components/schemas/ProvinciaDTO"}}},"DireccionDTO":{"type":"object","properties":{"calle":{"type":"string"},"numero":{"type":"string"},"ciudad":{"$ref":"#/components/schemas/CiudadDTO"}}},"EntidadBeneficiariaDTO":{"type":"object","example":{"personaJuridica":{"razonSocial":"Comedor Sonrisas","tipo":"ONG","rubro":"Asistencia alimentaria","mediosContacto":[{"tipo":"EMAIL","valor":"comedor@example.org","esPreferido":true}]},"descripcion":"Comedor comunitario","direccion":{"calle":"Av. San Martin","numero":"1250","ciudad":{"nombre":"Cordoba","provincia":{"nombre":"Cordoba"}}}},"properties":{"id":{"type":"integer","format":"int64","readOnly":true},"activa":{"type":"boolean","description":"Baja lógica -- se ignora si se envía en el body, el estado lo gestiona el servidor (ver DELETE/{id}/reactivar)","readOnly":true},"personaJuridica":{"$ref":"#/components/schemas/PersonaJuridicaDTO"},"descripcion":{"type":"string","minLength":1},"direccion":{"$ref":"#/components/schemas/DireccionDTO"}},"required":["descripcion","personaJuridica"]},"MedioContactoDTO":{"type":"object","properties":{"tipo":{"type":"string","enum":["EMAIL","TELEFONO","WHATSAPP"]},"valor":{"type":"string","minLength":1},"esPreferido":{"type":"boolean"}},"required":["esPreferido","tipo","valor"]},"PersonaHumanaDTO":{"type":"object","example":{"nombre":"Ana","apellido":"Perez","edad":30,"documento":"30123456","genero":"FEMENINO","mediosContacto":[{"tipo":"EMAIL","valor":"ana@example.org","esPreferido":true},{"tipo":"WHATSAPP","valor":"+5493515551234","esPreferido":false}]},"properties":{"nombre":{"type":"string","minLength":1},"apellido":{"type":"string","minLength":1},"edad":{"type":"integer","format":"int32"},"documento":{"type":"string","minLength":1},"direccion":{"$ref":"#/components/schemas/DireccionDTO"},"genero":{"type":"string","enum":["MASCULINO","FEMENINO","X"]},"mediosContacto":{"type":"array","items":{"$ref":"#/components/schemas/MedioContactoDTO"}}},"required":["apellido","documento","nombre"]},"PersonaJuridicaDTO":{"type":"object","example":{"razonSocial":"Comedor Sonrisas","tipo":"ONG","rubro":"Asistencia alimentaria","mediosContacto":[{"tipo":"EMAIL","valor":"ana@example.org","esPreferido":true},{"tipo":"WHATSAPP","valor":"+5493515551234","esPreferido":false}]},"properties":{"razonSocial":{"type":"string","minLength":1},"tipo":{"type":"string","enum":["GUBERNAMENTAL","ONG","EMPRESA","INSTITUCION"]},"rubro":{"type":"string"},"representantes":{"type":"array","items":{"$ref":"#/components/schemas/PersonaHumanaDTO"}},"mediosContacto":{"type":"array","items":{"$ref":"#/components/schemas/MedioContactoDTO"}}},"required":["razonSocial","tipo"]},"ProvinciaDTO":{"type":"object","properties":{"nombre":{"type":"string"}}},"NecesidadDTO":{"type":"object","example":{"tipo":"EXTRAORDINARIA","descripcion":"Se necesitan sillas","subcategoria":"SILLA","unidadMedida":"UNIDAD","cantidadRequerida":3,"tipoExtraordinario":"INUNDACION"},"properties":{"id":{"type":"integer","format":"int64","readOnly":true},"tipo":{"type":"string"},"descripcion":{"type":"string"},"subcategoria":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]},"unidadMedida":{"type":"string","enum":["UNIDAD","KILOGRAMO","CAJA","PAQUETE","LITRO"]},"cantidadRequerida":{"type":"number"},"cantidadRecibida":{"type":"number"},"satisfecha":{"type":"boolean"},"entidadBeneficiariaId":{"type":"integer","format":"int64","description":"Se toma de entidadId en la URL","readOnly":true},"periodicidad":{"type":"string","enum":["DIARIA","SEMANAL","MENSUAL","ANUAL"]},"tipoExtraordinario":{"type":"string","enum":["INUNDACION","SISMO","OLA_POLAR"]}},"required":["unidadMedida"]},"DonanteDTO":{"type":"object","example":{"tipo":"HUMANA","nombre":"Ana","apellido":"Perez","edad":30,"documento":"30123456","genero":"FEMENINO","mediosContacto":[{"tipo":"EMAIL","valor":"ana@example.org","esPreferido":true},{"tipo":"WHATSAPP","valor":"+5493515551234","esPreferido":false}]},"properties":{"id":{"type":"integer","format":"int64","readOnly":true},"activo":{"type":"boolean","description":"Baja lógica -- se ignora si se envía en el body, el estado lo gestiona el servidor (ver DELETE/POST {id}/reactivar)","readOnly":true},"tipo":{"type":"string"},"nombre":{"type":"string"},"apellido":{"type":"string"},"edad":{"type":"integer","format":"int32"},"genero":{"type":"string","enum":["MASCULINO","FEMENINO","X"]},"documento":{"type":"string"},"direccion":{"$ref":"#/components/schemas/DireccionDTO"},"razonSocial":{"type":"string"},"tipoOrganizacion":{"type":"string","enum":["GUBERNAMENTAL","ONG","EMPRESA","INSTITUCION"]},"rubro":{"type":"string"},"representantes":{"type":"array","items":{"$ref":"#/components/schemas/PersonaHumanaDTO"}},"mediosContacto":{"type":"array","items":{"$ref":"#/components/schemas/MedioContactoDTO"}}}},"ActualizarDonacionDTO":{"type":"object","example":{"items":[{"descripcion":"Sillas de oficina usadas","categoria":"MOBILIARIO","subcategoria":"SILLA","unidadMedida":"UNIDAD","cantidad":3,"condicion":"USADO","foto":"https://example.org/sillas.jpg","pesoKg":15,"volumenM3":2,"alturaM":1}]},"properties":{"items":{"type":"array","items":{"$ref":"#/components/schemas/ItemDonadoDTO"},"minItems":1}},"required":["items"]},"ItemDonadoDTO":{"type":"object","example":{"descripcion":"Sillas de oficina usadas","categoria":"MOBILIARIO","subcategoria":"SILLA","unidadMedida":"UNIDAD","cantidad":3,"condicion":"USADO","foto":"https://example.org/sillas.jpg","pesoKg":15,"volumenM3":2,"alturaM":1},"properties":{"descripcion":{"type":"string","minLength":1},"categoria":{"type":"string","enum":["ALIMENTOS","MOBILIARIO","VESTIMENTA"]},"subcategoria":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]},"unidadMedida":{"type":"string","enum":["UNIDAD","KILOGRAMO","CAJA","PAQUETE","LITRO"]},"cantidad":{"type":"number"},"foto":{"type":"string"},"condicion":{"type":"string","description":"Obligatoria en MOBILIARIO y VESTIMENTA; omitir en ALIMENTOS.","enum":["NUEVO","USADO"]},"fechaVencimiento":{"type":"string","format":"date","description":"Obligatoria para los alimentos del catálogo; omitir en otras categorías."},"pesoKg":{"type":"integer","format":"int32","description":"Peso total de este renglón, no por unidad. Obligatorio antes de asignar."},"volumenM3":{"type":"integer","format":"int32","description":"Volumen total de este renglón, no por unidad. Obligatorio antes de asignar."},"alturaM":{"type":"integer","format":"int32","description":"Altura máxima del renglón. Obligatoria antes de asignar."}},"required":["cantidad","categoria","descripcion","subcategoria","unidadMedida"]},"DonacionDTO":{"type":"object","properties":{"id":{"type":"integer","format":"int64"},"fechaCreacion":{"type":"string","format":"date-time"},"donanteId":{"type":"integer","format":"int64"},"descripcionItem":{"type":"string"},"cantidadAsignada":{"type":"number"},"solicitudOrigenId":{"type":"integer","format":"int64"},"categoria":{"type":"string","enum":["ALIMENTOS","MOBILIARIO","VESTIMENTA"]},"subcategoria":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]},"unidadMedida":{"type":"string","enum":["UNIDAD","KILOGRAMO","CAJA","PAQUETE","LITRO"]},"items":{"type":"array","items":{"$ref":"#/components/schemas/ItemDonadoDTO"}},"estadoActual":{"type":"string","enum":["EN_DEPOSITO","ASIGNACION_REALIZADA","LISTA_PARA_ENTREGAR","EN_TRASLADO","ENTREGADA","ENTREGA_FALLIDA","VENCIDA"]},"entidadBeneficiariaId":{"type":"integer","format":"int64"},"necesidadId":{"type":"integer","format":"int64"},"pesoKg":{"type":"integer","format":"int32"},"volumenM3":{"type":"integer","format":"int32"},"alturaM":{"type":"integer","format":"int32"}}},"NecesidadRecurrenteDTO":{"type":"object","example":{"descripcion":"Arroz para el comedor","subcategoria":"ARROZ","unidadMedida":"KILOGRAMO","cantidadRequerida":10.5,"periodicidad":"SEMANAL"},"properties":{"descripcion":{"type":"string","minLength":1},"subcategoria":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]},"unidadMedida":{"type":"string","enum":["UNIDAD","KILOGRAMO","CAJA","PAQUETE","LITRO"]},"cantidadRequerida":{"type":"number"},"entidadBeneficiariaId":{"type":"integer","format":"int64","description":"Se toma de entidadId en la URL","readOnly":true},"periodicidad":{"type":"string","enum":["DIARIA","SEMANAL","MENSUAL","ANUAL"]}},"required":["cantidadRequerida","descripcion","periodicidad","subcategoria","unidadMedida"]},"NecesidadExtraordinariaDTO":{"type":"object","example":{"descripcion":"Se necesitan sillas","subcategoria":"SILLA","unidadMedida":"UNIDAD","cantidadRequerida":3,"tipoExtraordinario":"INUNDACION"},"properties":{"descripcion":{"type":"string","minLength":1},"subcategoria":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]},"unidadMedida":{"type":"string","enum":["UNIDAD","KILOGRAMO","CAJA","PAQUETE","LITRO"]},"cantidadRequerida":{"type":"number"},"entidadBeneficiariaId":{"type":"integer","format":"int64","description":"Se toma de entidadId en la URL","readOnly":true},"tipoExtraordinario":{"type":"string","enum":["INUNDACION","SISMO","OLA_POLAR"]}},"required":["cantidadRequerida","descripcion","subcategoria","tipoExtraordinario","unidadMedida"]},"ImportacionDonantesDTO":{"type":"object","example":{"cantidadImportados":20000},"properties":{"cantidadImportados":{"type":"integer","format":"int32"}}},"CargaDonacionDTO":{"type":"object","example":{"donanteId":1,"descripcion":"Muebles y alimentos para donar","items":[{"descripcion":"Sillas de oficina usadas","categoria":"MOBILIARIO","subcategoria":"SILLA","unidadMedida":"UNIDAD","cantidad":3,"condicion":"USADO","foto":"https://example.org/sillas.jpg","pesoKg":15,"volumenM3":2,"alturaM":1},{"descripcion":"Arroz a granel","categoria":"ALIMENTOS","subcategoria":"ARROZ","unidadMedida":"KILOGRAMO","cantidad":2.5,"fechaVencimiento":"2030-12-31","pesoKg":3,"volumenM3":1,"alturaM":1}]},"properties":{"donanteId":{"type":"integer","format":"int64"},"descripcion":{"type":"string","minLength":1},"items":{"type":"array","items":{"$ref":"#/components/schemas/ItemDonadoDTO"},"minItems":1}},"required":["descripcion","donanteId","items"]},"AsignarEntidadDTO":{"type":"object","example":{"entidadId":1},"properties":{"entidadId":{"type":"integer","format":"int64"}},"required":["entidadId"]},"Vinculacion":{"type":"object","properties":{"donanteId":{"type":"integer","format":"int64"},"entidadIds":{"type":"array","items":{"type":"integer","format":"int64"}}}},"SolicitudAsignacionDTO":{"type":"object","example":{"descripcion":"Sillas de oficina usadas","categoria":"MOBILIARIO","subcategoria":"SILLA","unidadMedida":"UNIDAD","cantidad":3,"condicion":"USADO","foto":"https://example.org/sillas.jpg","pesoKg":15,"volumenM3":2,"alturaM":1},"properties":{"descripcion":{"type":"string","minLength":1},"categoria":{"type":"string","enum":["ALIMENTOS","MOBILIARIO","VESTIMENTA"]},"subcategoria":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]},"unidadMedida":{"type":"string","enum":["UNIDAD","KILOGRAMO","CAJA","PAQUETE","LITRO"]},"cantidad":{"type":"number"},"foto":{"type":"string"},"condicion":{"type":"string","description":"Obligatoria en MOBILIARIO y VESTIMENTA; omitir en ALIMENTOS.","enum":["NUEVO","USADO"]},"fechaVencimiento":{"type":"string","format":"date","description":"Obligatoria para los alimentos del catálogo; omitir en otras categorías."},"pesoKg":{"type":"integer","format":"int32","description":"Peso total de este renglón, no por unidad. Obligatorio antes de asignar."},"volumenM3":{"type":"integer","format":"int32","description":"Volumen total de este renglón, no por unidad. Obligatorio antes de asignar."},"alturaM":{"type":"integer","format":"int32","description":"Altura máxima del renglón. Obligatoria antes de asignar."}},"required":["cantidad","categoria","descripcion","subcategoria","unidadMedida"]},"EntidadCandidataDTO":{"type":"object","properties":{"entidadBeneficiariaId":{"type":"integer","format":"int64"},"razonSocial":{"type":"string"},"descripcion":{"type":"string"},"puntaje":{"type":"integer","format":"int32"}}},"ResultadoMatchmakingDTO":{"type":"object","properties":{"porCompatibilidad":{"type":"array","items":{"$ref":"#/components/schemas/EntidadCandidataDTO"}},"porSubatencion":{"type":"array","items":{"$ref":"#/components/schemas/EntidadCandidataDTO"}},"interseccion":{"type":"array","items":{"$ref":"#/components/schemas/EntidadCandidataDTO"}}}},"CambioEstadoDTO":{"type":"object","example":{"nuevoEstado":"LISTA_PARA_ENTREGAR","justificacion":"Ruta planificada para la entrega"},"properties":{"nuevoEstado":{"type":"string","enum":["EN_DEPOSITO","ASIGNACION_REALIZADA","LISTA_PARA_ENTREGAR","EN_TRASLADO","ENTREGADA","ENTREGA_FALLIDA","VENCIDA"]},"justificacion":{"type":"string"},"origenEvento":{"type":"string"},"eventoId":{"type":"string","readOnly":true},"seguimientoUrl":{"type":"string","readOnly":true},"fechaHoraEntrega":{"type":"string","format":"date-time","readOnly":true},"patenteCamion":{"type":"string","readOnly":true}},"required":["nuevoEstado"]},"DonacionDestacadaDTO":{"type":"object","properties":{"categoria":{"type":"string","enum":["ALIMENTOS","MOBILIARIO","VESTIMENTA"]},"subcategoria":{"type":"string","enum":["SILLA","MESA","BANCO","COLCHON","FIDEOS_SECOS","ARROZ","LEGUMBRES_SECAS","ACEITE_VEGETAL","TOMATE","FRUTA","CAMPERA","REMERA","PANTALON","ROPA_INFANTIL","FRAZADA"]},"cantidad":{"type":"number"},"unidadMedida":{"type":"string","enum":["UNIDAD","KILOGRAMO","CAJA","PAQUETE","LITRO"]},"entidad":{"type":"string"},"fechaEntrega":{"type":"string","format":"date-time"}}},"PaginaDTODonacionDTO":{"type":"object","properties":{"content":{"type":"array","items":{"$ref":"#/components/schemas/DonacionDTO"}},"totalElements":{"type":"integer","format":"int64"},"totalPages":{"type":"integer","format":"int32"},"number":{"type":"integer","format":"int32"}}},"TimeStampDTO":{"type":"object","properties":{"estado":{"type":"string","enum":["EN_DEPOSITO","ASIGNACION_REALIZADA","LISTA_PARA_ENTREGAR","EN_TRASLADO","ENTREGADA","ENTREGA_FALLIDA","VENCIDA"]},"fecha":{"type":"string","format":"date-time"},"justificacion":{"type":"string"}}},"CamionEnCursoDTO":{"type":"object","properties":{"patente":{"type":"string"},"latitud":{"type":"number","format":"double"},"longitud":{"type":"number","format":"double"},"ubicacionActualizadaEn":{"type":"string","format":"date-time"},"ubicacionSimulada":{"type":"boolean"},"donacionesEnTraslado":{"type":"integer","format":"int32"}}},"DonacionPendienteDTO":{"type":"object","properties":{"idDonacion":{"type":"integer","format":"int32"},"entidadBeneficiariaAsociadaID":{"type":"integer","format":"int32"},"direccionDestino":{"$ref":"#/components/schemas/DireccionDTO"},"pesoKG":{"type":"integer","format":"int32"},"volumenM3":{"type":"integer","format":"int32"},"alturaM":{"type":"integer","format":"int32"}}},"CiudadPublica":{"type":"object","properties":{"nombre":{"type":"string"},"provincia":{"$ref":"#/components/schemas/Provincia"}}},"Direccion":{"type":"object","properties":{"ciudad":{"$ref":"#/components/schemas/CiudadPublica"}}},"FichaPublicaEntidadDTO":{"type":"object","properties":{"id":{"type":"integer","format":"int64"},"activa":{"type":"boolean"},"descripcion":{"type":"string"},"personaJuridica":{"$ref":"#/components/schemas/Persona"},"direccion":{"$ref":"#/components/schemas/Direccion"}}},"Persona":{"type":"object","properties":{"razonSocial":{"type":"string"},"tipo":{"type":"string"},"rubro":{"type":"string"}}},"Provincia":{"type":"object","properties":{"nombre":{"type":"string"}}},"PaginaDTOEntidadBeneficiariaDTO":{"type":"object","properties":{"content":{"type":"array","items":{"$ref":"#/components/schemas/EntidadBeneficiariaDTO"}},"totalElements":{"type":"integer","format":"int64"},"totalPages":{"type":"integer","format":"int32"},"number":{"type":"integer","format":"int32"}}},"PaginaDTODonanteDTO":{"type":"object","properties":{"content":{"type":"array","items":{"$ref":"#/components/schemas/DonanteDTO"}},"totalElements":{"type":"integer","format":"int64"},"totalPages":{"type":"integer","format":"int32"},"number":{"type":"integer","format":"int32"}}}},"securitySchemes":{"keycloak":{"type":"oauth2","flows":{"authorizationCode":{"authorizationUrl":"http://localhost:8180/realms/donatrack/protocol/openid-connect/auth","tokenUrl":"http://localhost:8180/realms/donatrack/protocol/openid-connect/token","scopes":{"openid":"Cuenta de DonaTrack"}}}}}}}
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DonaTrack - Servicio de Donaciones",
+    "description": "Gestión de personas donantes (humanas y jurídicas, con importación masiva por CSV), entidades beneficiarias y sus necesidades, y donaciones con la trazabilidad de sus estados. Incluye la asignación de donaciones a entidades, el envío de lotes al servicio de logística, el alta de cuentas de usuario y las consultas del panel de administración. Además de esta API REST, el servicio expone una API GraphQL en /graphql.",
+    "version": "1.0"
+  },
+  "servers": [
+    {
+      "url": "https://donaciones.donatrack-grupo4.duckdns.org",
+      "description": "Generated server url"
+    }
+  ],
+  "security": [
+    {
+      "keycloak": [
+        "openid"
+      ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "Necesidades",
+      "description": "Necesidades materiales (recurrentes y extraordinarias) de una entidad beneficiaria"
+    },
+    {
+      "name": "Portal de la entidad beneficiaria",
+      "description": "Donaciones asignadas a una entidad beneficiaria, para su portal"
+    },
+    {
+      "name": "Estado del servicio",
+      "description": "Verificación de que el servicio está activo"
+    },
+    {
+      "name": "Administración",
+      "description": "Consultas paginadas y con filtros para el panel de administración"
+    },
+    {
+      "name": "Entidades beneficiarias",
+      "description": "Gestión de entidades beneficiarias registradas"
+    },
+    {
+      "name": "Datos públicos",
+      "description": "Información pública de la plataforma, accesible sin autenticación"
+    },
+    {
+      "name": "Portal del donante",
+      "description": "Consultas de una persona donante sobre sus propias donaciones y los camiones que las trasladan"
+    },
+    {
+      "name": "Asignaciones",
+      "description": "Ejecución a demanda de los algoritmos de asignación sobre un ítem hipotético"
+    },
+    {
+      "name": "Donantes",
+      "description": "Alta, edición e importación masiva por CSV de personas donantes (humanas o jurídicas)"
+    },
+    {
+      "name": "Catálogo de entidades",
+      "description": "Ficha pública para quien dona"
+    },
+    {
+      "name": "Solicitudes de donación",
+      "description": "Carga original (antes de segmentar) de una donación"
+    },
+    {
+      "name": "Cuentas",
+      "description": "Vínculo entre las cuentas de Keycloak y los donantes o entidades beneficiarias"
+    },
+    {
+      "name": "Donaciones",
+      "description": "Alta por carga múltiple, segmentación, estados y matchmaking de donaciones"
+    },
+    {
+      "name": "Integración con Logística",
+      "description": "Ejecución manual de los procesos programados que envían donaciones a logística y consumen sus eventos"
+    }
+  ],
+  "paths": {
+    "/api/entidades/{id}": {
+      "get": {
+        "tags": [
+          "Entidades beneficiarias"
+        ],
+        "summary": "Obtener una entidad beneficiaria",
+        "description": "Devuelve los datos de una entidad beneficiaria. 404 si no existe.",
+        "operationId": "obtenerPorId",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Entidades beneficiarias"
+        ],
+        "summary": "Actualizar una entidad beneficiaria",
+        "description": "Reemplaza los datos de una entidad beneficiaria.",
+        "operationId": "actualizar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Entidades beneficiarias"
+        ],
+        "summary": "Dar de baja una entidad beneficiaria",
+        "description": "Baja lógica: la entidad no se borra físicamente. Se eliminan solo las necesidades sin donación asociada ni cantidad recibida; las vinculadas a donaciones se conservan y dejan de estar disponibles para nuevas asignaciones. Las entregas ya en curso siguen su circuito normal.",
+        "operationId": "eliminar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/entidades/{entidadId}/necesidades/{necesidadId}": {
+      "put": {
+        "tags": [
+          "Necesidades"
+        ],
+        "summary": "Actualizar una necesidad",
+        "description": "Modifica una necesidad de la entidad indicada.",
+        "operationId": "actualizar_1",
+        "parameters": [
+          {
+            "name": "entidadId",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "necesidadId",
+            "in": "path",
+            "description": "ID de la necesidad",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NecesidadDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NecesidadDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Necesidades"
+        ],
+        "summary": "Eliminar una necesidad",
+        "description": "Elimina una necesidad de la entidad indicada. 409 si alguna donación ya fue asignada a esa necesidad, para no perder la trazabilidad.",
+        "operationId": "eliminar_1",
+        "parameters": [
+          {
+            "name": "entidadId",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          },
+          {
+            "name": "necesidadId",
+            "in": "path",
+            "description": "ID de la necesidad",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}": {
+      "get": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Obtener un donante",
+        "description": "Devuelve los datos de una persona donante. 404 si no existe.",
+        "operationId": "obtenerPorId_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID del donante",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonanteDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Actualizar un donante",
+        "description": "Reemplaza los datos de una persona donante.",
+        "operationId": "actualizar_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID del donante",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DonanteDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonanteDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Dar de baja un donante",
+        "description": "Baja lógica: el donante no se borra físicamente, conserva todas sus solicitudes y donaciones históricas. Queda inactivo (no puede registrar nuevas solicitudes/donaciones ni modificar sus datos); los procesos de donaciones ya en curso no se ven afectados.",
+        "operationId": "eliminar_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID del donante",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/donaciones/{id}": {
+      "get": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Obtener una donación",
+        "description": "Devuelve una donación con su estado actual. 404 si no existe.",
+        "operationId": "obtenerPorId_2",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonacionDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Actualizar los ítems de una donación",
+        "description": "Reemplaza todos los items de una donación EN_DEPOSITO. Deben conservar una única clave de segmentación; conserva origen e historial.",
+        "operationId": "actualizar_3",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActualizarDonacionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonacionDTO"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Eliminar una donación",
+        "description": "Solo se puede eliminar una donación EN_DEPOSITO (409 en cualquier otro estado). Sus ítems se retiran del depósito.",
+        "operationId": "eliminar_3",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/logistica/enviar-pendientes": {
+      "post": {
+        "tags": [
+          "Integración con Logística"
+        ],
+        "summary": "Enviar a logística las donaciones pendientes",
+        "description": "Requiere Logística levantada y donaciones asignadas con dirección y dimensiones completas.",
+        "operationId": "enviarPendientes",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/logistica/consumir-eventos": {
+      "post": {
+        "tags": [
+          "Integración con Logística"
+        ],
+        "summary": "Consumir los eventos de logística",
+        "description": "Requiere Logística levantada; aplica sus eventos pendientes a las donaciones.",
+        "operationId": "consumirEventos",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/entidades": {
+      "get": {
+        "tags": [
+          "Entidades beneficiarias"
+        ],
+        "summary": "Listar entidades beneficiarias",
+        "description": "Devuelve todas las entidades beneficiarias registradas.",
+        "operationId": "obtenerTodas",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Entidades beneficiarias"
+        ],
+        "summary": "Dar de alta una entidad beneficiaria",
+        "description": "Registra una entidad beneficiaria nueva.",
+        "operationId": "crear",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entidades/{id}/representantes": {
+      "post": {
+        "tags": [
+          "Entidades beneficiarias"
+        ],
+        "summary": "Agregar un representante a una entidad",
+        "description": "Suma un representante con su propio correo, sin reemplazar a los actuales. Lo puede pedir un ADMIN o un representante de esta entidad. No otorga ADMIN.",
+        "operationId": "agregarRepresentante",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaHumanaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entidades/{entidadId}/necesidades/recurrentes": {
+      "post": {
+        "tags": [
+          "Necesidades"
+        ],
+        "summary": "Dar de alta una necesidad recurrente",
+        "description": "Registra una necesidad material que la entidad tiene en forma periódica.",
+        "operationId": "crearRecurrente",
+        "parameters": [
+          {
+            "name": "entidadId",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NecesidadRecurrenteDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NecesidadDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entidades/{entidadId}/necesidades/extraordinarias": {
+      "post": {
+        "tags": [
+          "Necesidades"
+        ],
+        "summary": "Dar de alta una necesidad extraordinaria",
+        "description": "Registra una necesidad material puntual de la entidad.",
+        "operationId": "crearExtraordinaria",
+        "parameters": [
+          {
+            "name": "entidadId",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NecesidadExtraordinariaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NecesidadDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}/interacciones": {
+      "post": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Registrar interacción",
+        "description": "Invocar al iniciar sesión o realizar una interacción del usuario. Reinicia el plazo de inactividad; no enviar automáticamente por tareas del servidor.",
+        "operationId": "registrarInteraccion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/donantes/juridicos": {
+      "post": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Dar de alta un donante jurídico",
+        "description": "Registra una persona jurídica donante: razón social, tipo, rubro y medios de contacto.",
+        "operationId": "crearJuridico",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaJuridicaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonanteDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/importar": {
+      "post": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Importar donantes desde un CSV",
+        "description": "Seleccionar el archivo CSV de ejemplo en src/data. Devuelve solo la cantidad importada, no el detalle de cada donante (evita la latencia de serializar miles de registros) -- para consultarlos, usar GET /api/donantes.",
+        "operationId": "importar",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "archivo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Seleccionar CSV UTF-8; ejemplo incluido en servicio-donaciones/src/data."
+                  }
+                },
+                "required": [
+                  "archivo"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportacionDonantesDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/humanos": {
+      "post": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Dar de alta un donante humano",
+        "description": "Registra una persona humana donante con sus datos personales, su dirección y sus medios de contacto (el email es obligatorio).",
+        "operationId": "crearHumano",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaHumanaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonanteDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donaciones": {
+      "get": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Listar donaciones",
+        "description": "Devuelve todas las donaciones registradas con su estado actual.",
+        "operationId": "obtenerTodas_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DonacionDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Cargar una donación",
+        "description": "Crear antes un donante. Valida toda la carga y agrupa por subcategoría, unidad, condición y vencimiento.",
+        "operationId": "crear_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CargaDonacionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DonacionDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donaciones/{id}/asignar": {
+      "post": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Asignar una donación a una entidad beneficiaria",
+        "description": "Confirma la entidad final. Requiere haber corrido antes GET /{id}/candidatas: 409 si todavía no se ejecutó el matchmaking, 400 si la entidad no apareció en ninguna de sus 3 listas. Si la entidad tiene una necesidad pendiente de la misma subcategoría y unidad, se vincula y se descuenta la cantidad contra ella automáticamente.",
+        "operationId": "asignar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AsignarEntidadDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonacionDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/vincular": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Vincular mi cuenta",
+        "description": "Busca donantes y entidades cuyo email (propio o de un representante) coincide con el email verificado del token y agrega a la cuenta el rol y el atributo correspondiente. Hay que volver a iniciar sesión para ver los cambios en el token.",
+        "operationId": "vincular",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vinculacion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/sincronizar": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Sincronizar todas las cuentas",
+        "description": "Encola todos los donantes y entidades para crear o completar sus cuentas en Keycloak. Sirve para los datos cargados antes de habilitar la seguridad.",
+        "operationId": "sincronizar",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "int32"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/registro/entidad": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Registrar una entidad nueva",
+        "description": "Crea una entidad beneficiaria cuyo primer representante es el email verificado del token. No reclama una entidad ya cargada ni otorga ADMIN. Hay que volver a iniciar sesión para ver el rol.",
+        "operationId": "registrarEntidad",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/registro/donante": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Registrar mi usuario como donante",
+        "description": "Crea un donante humano con el email verificado del token y le asigna el rol DONANTE. No reclama un donante ya cargado ni otorga ADMIN. Hay que volver a iniciar sesión para ver el rol.",
+        "operationId": "registrarDonante",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaHumanaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonanteDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cuentas/registro/donante-juridico": {
+      "post": {
+        "tags": [
+          "Cuentas"
+        ],
+        "summary": "Registrar una organización donante",
+        "description": "Crea un donante jurídico con un único representante: el email verificado del token. No reclama una organización ya cargada ni otorga ADMIN. Hay que volver a iniciar sesión para ver el rol.",
+        "operationId": "registrarDonanteJuridico",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonaJuridicaDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonanteDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/asignaciones/candidatas": {
+      "post": {
+        "tags": [
+          "Asignaciones"
+        ],
+        "summary": "Calcular candidatas para un ítem hipotético",
+        "description": "Ejecuta los algoritmos de asignación sobre un ítem que no está cargado como donación, para ver qué entidades beneficiarias serían candidatas. No modifica datos.",
+        "operationId": "obtenerCandidatas",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudAsignacionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoMatchmakingDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entidades/{id}/reactivar": {
+      "patch": {
+        "tags": [
+          "Entidades beneficiarias"
+        ],
+        "summary": "Reactivar una entidad beneficiaria",
+        "description": "Única operación de modificación permitida sobre una entidad inactiva (dada de baja lógica con DELETE).",
+        "operationId": "reactivar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}/reactivar": {
+      "patch": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Reactivar un donante",
+        "description": "Única operación de modificación permitida sobre un donante inactivo (dado de baja lógica con DELETE).",
+        "operationId": "reactivar_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID del donante",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/donaciones/{id}/estado": {
+      "patch": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Cambiar el estado de una donación",
+        "description": "Ejemplo posterior a asignar: LISTA_PARA_ENTREGAR. Luego EN_TRASLADO y ENTREGADA. ENTREGA_FALLIDA requiere justificación.",
+        "operationId": "cambiarEstado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioEstadoDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonacionDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ping": {
+      "get": {
+        "tags": [
+          "Estado del servicio"
+        ],
+        "summary": "Verificar que el servicio está activo",
+        "description": "Devuelve un texto fijo si el servicio está levantado.",
+        "operationId": "ping",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/publico/donaciones/destacadas": {
+      "get": {
+        "tags": [
+          "Datos públicos"
+        ],
+        "summary": "Listar donaciones destacadas",
+        "description": "Donaciones entregadas en los últimos 30 días, de la más reciente a la más antigua, sin datos que identifiquen a quien donó. El parámetro limite va de 1 a 20.",
+        "operationId": "destacadas",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 6
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DonacionDestacadaDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entidades/{id}/donaciones": {
+      "get": {
+        "tags": [
+          "Portal de la entidad beneficiaria"
+        ],
+        "summary": "Donaciones asignadas a la entidad",
+        "description": "De la más reciente a la más antigua. 404 si la entidad no existe.",
+        "operationId": "listar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DonacionDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entidades/{entidadId}/necesidades": {
+      "get": {
+        "tags": [
+          "Necesidades"
+        ],
+        "summary": "Listar las necesidades de una entidad",
+        "description": "Devuelve las necesidades materiales, recurrentes y extraordinarias, de la entidad beneficiaria indicada.",
+        "operationId": "obtenerPorEntidad",
+        "parameters": [
+          {
+            "name": "entidadId",
+            "in": "path",
+            "description": "ID de la entidad beneficiaria",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NecesidadDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes": {
+      "get": {
+        "tags": [
+          "Donantes"
+        ],
+        "summary": "Listar donantes",
+        "description": "Devuelve todas las personas donantes registradas, humanas y jurídicas.",
+        "operationId": "obtenerTodos",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DonanteDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}/donaciones": {
+      "get": {
+        "tags": [
+          "Portal del donante"
+        ],
+        "summary": "Donaciones del donante",
+        "description": "Paginadas, de la más reciente a la más antigua. Filtros opcionales: texto en la descripción de los bienes (q), estado, categoría, subcategoría y entidad destino (entidadId). 404 si el donante no existe.",
+        "operationId": "listar_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "EN_DEPOSITO",
+                "ASIGNACION_REALIZADA",
+                "LISTA_PARA_ENTREGAR",
+                "EN_TRASLADO",
+                "ENTREGADA",
+                "ENTREGA_FALLIDA",
+                "VENCIDA"
+              ]
+            }
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALIMENTOS",
+                "MOBILIARIO",
+                "VESTIMENTA"
+              ]
+            }
+          },
+          {
+            "name": "subcategoria",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SILLA",
+                "MESA",
+                "BANCO",
+                "COLCHON",
+                "FIDEOS_SECOS",
+                "ARROZ",
+                "LEGUMBRES_SECAS",
+                "ACEITE_VEGETAL",
+                "TOMATE",
+                "FRUTA",
+                "CAMPERA",
+                "REMERA",
+                "PANTALON",
+                "ROPA_INFANTIL",
+                "FRAZADA"
+              ]
+            }
+          },
+          {
+            "name": "entidadId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaDTODonacionDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}/donaciones/{donacionId}": {
+      "get": {
+        "tags": [
+          "Portal del donante"
+        ],
+        "summary": "Una donación del donante",
+        "description": "404 si el donante no existe o si la donación es de otro donante.",
+        "operationId": "detalle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "donacionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DonacionDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}/donaciones/{donacionId}/historial": {
+      "get": {
+        "tags": [
+          "Portal del donante"
+        ],
+        "summary": "Historial de estados de una donación del donante",
+        "description": "404 si el donante no existe o si la donación es de otro donante.",
+        "operationId": "historial",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "donacionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeStampDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}/donaciones/resumen": {
+      "get": {
+        "tags": [
+          "Portal del donante"
+        ],
+        "summary": "Cantidad de donaciones del donante por estado",
+        "description": "Incluye todos los estados, aunque tengan 0. 404 si el donante no existe.",
+        "operationId": "resumen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donantes/{id}/camiones": {
+      "get": {
+        "tags": [
+          "Portal del donante"
+        ],
+        "summary": "Camiones que llevan donaciones en traslado de este donante",
+        "operationId": "camiones",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CamionEnCursoDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donaciones/{id}/historial": {
+      "get": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Obtener el historial de estados de una donación",
+        "description": "Devuelve cada cambio de estado de la donación con su fecha y hora.",
+        "operationId": "historial_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimeStampDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donaciones/{id}/candidatas": {
+      "get": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Calcular las entidades candidatas para una donación",
+        "description": "Ejecuta a demanda los algoritmos de Compatibilidad Semántica y Prioridad a sub-atendidos sobre esta donación y guarda el resultado (las 3 listas, sin colapsar) como el matchmaking vigente para /asignar. Usar antes de asignar: /asignar solo acepta una entidad que haya aparecido en alguna de estas 3 listas.",
+        "operationId": "candidatas",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoMatchmakingDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donaciones/{id}/candidatas/ultimo": {
+      "get": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Obtener el último resultado de candidatas",
+        "description": "Devuelve el último cálculo de entidades candidatas hecho con GET /api/donaciones/{id}/candidatas, sin volver a ejecutarlo. Respuesta vacía si todavía no se calculó.",
+        "operationId": "ultimoResultado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoMatchmakingDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/donaciones/pendientes": {
+      "get": {
+        "tags": [
+          "Donaciones"
+        ],
+        "summary": "Listar donaciones pendientes de planificación",
+        "description": "Donaciones en estado ASIGNACION_REALIZADA, con entidad beneficiaria asignada, que todavía no se enviaron a planificar rutas. Paginado, con un máximo de 100 por página.",
+        "operationId": "obtenerPendientes",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Página comenzando en cero.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            },
+            "example": 0
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Cantidad por página (1 a 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            },
+            "example": 20
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DonacionPendienteDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogo/entidades": {
+      "get": {
+        "tags": [
+          "Catálogo de entidades"
+        ],
+        "summary": "Entidades activas, sin datos de contacto",
+        "operationId": "activas",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FichaPublicaEntidadDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogo/entidades/{id}": {
+      "get": {
+        "tags": [
+          "Catálogo de entidades"
+        ],
+        "summary": "Ficha de una entidad, sin calle ni representantes",
+        "operationId": "ficha",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaPublicaEntidadDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/catalogo/entidades/{id}/necesidades": {
+      "get": {
+        "tags": [
+          "Catálogo de entidades"
+        ],
+        "summary": "Necesidades abiertas de una entidad activa",
+        "operationId": "necesidadesAbiertas",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NecesidadDTO"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/administracion/resumen": {
+      "get": {
+        "tags": [
+          "Administración"
+        ],
+        "summary": "Obtener el resumen del panel",
+        "description": "Cantidad de donantes activos, entidades activas, donaciones en depósito y donaciones asignadas.",
+        "operationId": "resumen_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/administracion/entidades": {
+      "get": {
+        "tags": [
+          "Administración"
+        ],
+        "summary": "Buscar entidades beneficiarias",
+        "description": "Listado paginado de entidades beneficiarias, con búsqueda por texto y filtro por activa o inactiva.",
+        "operationId": "entidades",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "activa",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaDTOEntidadBeneficiariaDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/administracion/donantes": {
+      "get": {
+        "tags": [
+          "Administración"
+        ],
+        "summary": "Buscar donantes",
+        "description": "Listado paginado de donantes, con búsqueda por texto y filtro por activo o inactivo.",
+        "operationId": "donantes",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "activo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaDTODonanteDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/administracion/donaciones": {
+      "get": {
+        "tags": [
+          "Administración"
+        ],
+        "summary": "Buscar donaciones",
+        "description": "Listado paginado de donaciones, con búsqueda por texto y filtros por estado, categoría, subcategoría, donante, entidad y rango de fechas.",
+        "operationId": "donaciones",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "EN_DEPOSITO",
+                "ASIGNACION_REALIZADA",
+                "LISTA_PARA_ENTREGAR",
+                "EN_TRASLADO",
+                "ENTREGADA",
+                "ENTREGA_FALLIDA",
+                "VENCIDA"
+              ]
+            }
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALIMENTOS",
+                "MOBILIARIO",
+                "VESTIMENTA"
+              ]
+            }
+          },
+          {
+            "name": "subcategoria",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SILLA",
+                "MESA",
+                "BANCO",
+                "COLCHON",
+                "FIDEOS_SECOS",
+                "ARROZ",
+                "LEGUMBRES_SECAS",
+                "ACEITE_VEGETAL",
+                "TOMATE",
+                "FRUTA",
+                "CAMPERA",
+                "REMERA",
+                "PANTALON",
+                "ROPA_INFANTIL",
+                "FRAZADA"
+              ]
+            }
+          },
+          {
+            "name": "donanteId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "entidadId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaDTODonacionDTO"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/solicitudes/{id}": {
+      "delete": {
+        "tags": [
+          "Solicitudes de donación"
+        ],
+        "summary": "Eliminar una solicitud de donación",
+        "description": "Borrado físico, solo si la solicitud todavía no generó ninguna Donacion (el alta actual segmenta y registra la/s Donacion en el mismo paso, así que esto es poco frecuente en el flujo normal). Devuelve 409 si ya generó alguna. Borra también sus ItemDonado.",
+        "operationId": "eliminar_4",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID de la solicitud de donación",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CiudadDTO": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "provincia": {
+            "$ref": "#/components/schemas/ProvinciaDTO"
+          }
+        }
+      },
+      "DireccionDTO": {
+        "type": "object",
+        "properties": {
+          "calle": {
+            "type": "string"
+          },
+          "numero": {
+            "type": "string"
+          },
+          "ciudad": {
+            "$ref": "#/components/schemas/CiudadDTO"
+          },
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "EntidadBeneficiariaDTO": {
+        "type": "object",
+        "example": {
+          "personaJuridica": {
+            "razonSocial": "Comedor Sonrisas",
+            "tipo": "ONG",
+            "rubro": "Asistencia alimentaria",
+            "mediosContacto": [
+              {
+                "tipo": "EMAIL",
+                "valor": "comedor@example.org",
+                "esPreferido": true
+              }
+            ]
+          },
+          "descripcion": "Comedor comunitario",
+          "direccion": {
+            "calle": "Av. San Martin",
+            "numero": "1250",
+            "ciudad": {
+              "nombre": "Cordoba",
+              "provincia": {
+                "nombre": "Cordoba"
+              }
+            }
+          }
+        },
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true
+          },
+          "activa": {
+            "type": "boolean",
+            "description": "Baja lógica -- se ignora si se envía en el body, el estado lo gestiona el servidor (ver DELETE/{id}/reactivar)",
+            "readOnly": true
+          },
+          "personaJuridica": {
+            "$ref": "#/components/schemas/PersonaJuridicaDTO"
+          },
+          "descripcion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "direccion": {
+            "$ref": "#/components/schemas/DireccionDTO"
+          }
+        },
+        "required": [
+          "descripcion",
+          "personaJuridica"
+        ]
+      },
+      "MedioContactoDTO": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "EMAIL",
+              "TELEFONO",
+              "WHATSAPP"
+            ]
+          },
+          "valor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "esPreferido": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "esPreferido",
+          "tipo",
+          "valor"
+        ]
+      },
+      "PersonaHumanaDTO": {
+        "type": "object",
+        "example": {
+          "nombre": "Ana",
+          "apellido": "Perez",
+          "edad": 30,
+          "documento": "30123456",
+          "genero": "FEMENINO",
+          "mediosContacto": [
+            {
+              "tipo": "EMAIL",
+              "valor": "ana@example.org",
+              "esPreferido": true
+            },
+            {
+              "tipo": "WHATSAPP",
+              "valor": "+5493515551234",
+              "esPreferido": false
+            }
+          ]
+        },
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "minLength": 1
+          },
+          "apellido": {
+            "type": "string",
+            "minLength": 1
+          },
+          "edad": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documento": {
+            "type": "string",
+            "minLength": 1
+          },
+          "direccion": {
+            "$ref": "#/components/schemas/DireccionDTO"
+          },
+          "genero": {
+            "type": "string",
+            "enum": [
+              "MASCULINO",
+              "FEMENINO",
+              "X"
+            ]
+          },
+          "mediosContacto": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MedioContactoDTO"
+            }
+          }
+        },
+        "required": [
+          "apellido",
+          "documento",
+          "nombre"
+        ]
+      },
+      "PersonaJuridicaDTO": {
+        "type": "object",
+        "example": {
+          "razonSocial": "Comedor Sonrisas",
+          "tipo": "ONG",
+          "rubro": "Asistencia alimentaria",
+          "mediosContacto": [
+            {
+              "tipo": "EMAIL",
+              "valor": "ana@example.org",
+              "esPreferido": true
+            },
+            {
+              "tipo": "WHATSAPP",
+              "valor": "+5493515551234",
+              "esPreferido": false
+            }
+          ]
+        },
+        "properties": {
+          "razonSocial": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "GUBERNAMENTAL",
+              "ONG",
+              "EMPRESA",
+              "INSTITUCION"
+            ]
+          },
+          "rubro": {
+            "type": "string"
+          },
+          "representantes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonaHumanaDTO"
+            }
+          },
+          "mediosContacto": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MedioContactoDTO"
+            }
+          }
+        },
+        "required": [
+          "razonSocial",
+          "tipo"
+        ]
+      },
+      "ProvinciaDTO": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
+      "NecesidadDTO": {
+        "type": "object",
+        "example": {
+          "tipo": "EXTRAORDINARIA",
+          "descripcion": "Se necesitan sillas",
+          "subcategoria": "SILLA",
+          "unidadMedida": "UNIDAD",
+          "cantidadRequerida": 3,
+          "tipoExtraordinario": "INUNDACION"
+        },
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "subcategoria": {
+            "type": "string",
+            "enum": [
+              "SILLA",
+              "MESA",
+              "BANCO",
+              "COLCHON",
+              "FIDEOS_SECOS",
+              "ARROZ",
+              "LEGUMBRES_SECAS",
+              "ACEITE_VEGETAL",
+              "TOMATE",
+              "FRUTA",
+              "CAMPERA",
+              "REMERA",
+              "PANTALON",
+              "ROPA_INFANTIL",
+              "FRAZADA"
+            ]
+          },
+          "unidadMedida": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "CAJA",
+              "PAQUETE",
+              "LITRO"
+            ]
+          },
+          "cantidadRequerida": {
+            "type": "number"
+          },
+          "cantidadRecibida": {
+            "type": "number"
+          },
+          "satisfecha": {
+            "type": "boolean"
+          },
+          "entidadBeneficiariaId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Se toma de entidadId en la URL",
+            "readOnly": true
+          },
+          "periodicidad": {
+            "type": "string",
+            "enum": [
+              "DIARIA",
+              "SEMANAL",
+              "MENSUAL",
+              "ANUAL"
+            ]
+          },
+          "tipoExtraordinario": {
+            "type": "string",
+            "enum": [
+              "INUNDACION",
+              "SISMO",
+              "OLA_POLAR"
+            ]
+          }
+        },
+        "required": [
+          "unidadMedida"
+        ]
+      },
+      "DonanteDTO": {
+        "type": "object",
+        "example": {
+          "tipo": "HUMANA",
+          "nombre": "Ana",
+          "apellido": "Perez",
+          "edad": 30,
+          "documento": "30123456",
+          "genero": "FEMENINO",
+          "mediosContacto": [
+            {
+              "tipo": "EMAIL",
+              "valor": "ana@example.org",
+              "esPreferido": true
+            },
+            {
+              "tipo": "WHATSAPP",
+              "valor": "+5493515551234",
+              "esPreferido": false
+            }
+          ]
+        },
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true
+          },
+          "activo": {
+            "type": "boolean",
+            "description": "Baja lógica -- se ignora si se envía en el body, el estado lo gestiona el servidor (ver DELETE/POST {id}/reactivar)",
+            "readOnly": true
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "apellido": {
+            "type": "string"
+          },
+          "edad": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "genero": {
+            "type": "string",
+            "enum": [
+              "MASCULINO",
+              "FEMENINO",
+              "X"
+            ]
+          },
+          "documento": {
+            "type": "string"
+          },
+          "direccion": {
+            "$ref": "#/components/schemas/DireccionDTO"
+          },
+          "razonSocial": {
+            "type": "string"
+          },
+          "tipoOrganizacion": {
+            "type": "string",
+            "enum": [
+              "GUBERNAMENTAL",
+              "ONG",
+              "EMPRESA",
+              "INSTITUCION"
+            ]
+          },
+          "rubro": {
+            "type": "string"
+          },
+          "representantes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonaHumanaDTO"
+            }
+          },
+          "mediosContacto": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MedioContactoDTO"
+            }
+          }
+        }
+      },
+      "ActualizarDonacionDTO": {
+        "type": "object",
+        "example": {
+          "items": [
+            {
+              "descripcion": "Sillas de oficina usadas",
+              "categoria": "MOBILIARIO",
+              "subcategoria": "SILLA",
+              "unidadMedida": "UNIDAD",
+              "cantidad": 3,
+              "condicion": "USADO",
+              "foto": "https://example.org/sillas.jpg",
+              "pesoKg": 15,
+              "volumenM3": 2,
+              "alturaM": 1
+            }
+          ]
+        },
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemDonadoDTO"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ItemDonadoDTO": {
+        "type": "object",
+        "example": {
+          "descripcion": "Sillas de oficina usadas",
+          "categoria": "MOBILIARIO",
+          "subcategoria": "SILLA",
+          "unidadMedida": "UNIDAD",
+          "cantidad": 3,
+          "condicion": "USADO",
+          "foto": "https://example.org/sillas.jpg",
+          "pesoKg": 15,
+          "volumenM3": 2,
+          "alturaM": 1
+        },
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "categoria": {
+            "type": "string",
+            "enum": [
+              "ALIMENTOS",
+              "MOBILIARIO",
+              "VESTIMENTA"
+            ]
+          },
+          "subcategoria": {
+            "type": "string",
+            "enum": [
+              "SILLA",
+              "MESA",
+              "BANCO",
+              "COLCHON",
+              "FIDEOS_SECOS",
+              "ARROZ",
+              "LEGUMBRES_SECAS",
+              "ACEITE_VEGETAL",
+              "TOMATE",
+              "FRUTA",
+              "CAMPERA",
+              "REMERA",
+              "PANTALON",
+              "ROPA_INFANTIL",
+              "FRAZADA"
+            ]
+          },
+          "unidadMedida": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "CAJA",
+              "PAQUETE",
+              "LITRO"
+            ]
+          },
+          "cantidad": {
+            "type": "number"
+          },
+          "foto": {
+            "type": "string"
+          },
+          "condicion": {
+            "type": "string",
+            "description": "Obligatoria en MOBILIARIO y VESTIMENTA; omitir en ALIMENTOS.",
+            "enum": [
+              "NUEVO",
+              "USADO"
+            ]
+          },
+          "fechaVencimiento": {
+            "type": "string",
+            "format": "date",
+            "description": "Obligatoria para los alimentos del catálogo; omitir en otras categorías."
+          },
+          "pesoKg": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Peso total de este renglón, no por unidad. Obligatorio antes de asignar."
+          },
+          "volumenM3": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Volumen total de este renglón, no por unidad. Obligatorio antes de asignar."
+          },
+          "alturaM": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Altura máxima del renglón. Obligatoria antes de asignar."
+          }
+        },
+        "required": [
+          "cantidad",
+          "categoria",
+          "descripcion",
+          "subcategoria",
+          "unidadMedida"
+        ]
+      },
+      "DonacionDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fechaCreacion": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "donanteId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "descripcionItem": {
+            "type": "string"
+          },
+          "cantidadAsignada": {
+            "type": "number"
+          },
+          "solicitudOrigenId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "categoria": {
+            "type": "string",
+            "enum": [
+              "ALIMENTOS",
+              "MOBILIARIO",
+              "VESTIMENTA"
+            ]
+          },
+          "subcategoria": {
+            "type": "string",
+            "enum": [
+              "SILLA",
+              "MESA",
+              "BANCO",
+              "COLCHON",
+              "FIDEOS_SECOS",
+              "ARROZ",
+              "LEGUMBRES_SECAS",
+              "ACEITE_VEGETAL",
+              "TOMATE",
+              "FRUTA",
+              "CAMPERA",
+              "REMERA",
+              "PANTALON",
+              "ROPA_INFANTIL",
+              "FRAZADA"
+            ]
+          },
+          "unidadMedida": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "CAJA",
+              "PAQUETE",
+              "LITRO"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemDonadoDTO"
+            }
+          },
+          "estadoActual": {
+            "type": "string",
+            "enum": [
+              "EN_DEPOSITO",
+              "ASIGNACION_REALIZADA",
+              "LISTA_PARA_ENTREGAR",
+              "EN_TRASLADO",
+              "ENTREGADA",
+              "ENTREGA_FALLIDA",
+              "VENCIDA"
+            ]
+          },
+          "entidadBeneficiariaId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "necesidadId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pesoKg": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "volumenM3": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "alturaM": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "NecesidadRecurrenteDTO": {
+        "type": "object",
+        "example": {
+          "descripcion": "Arroz para el comedor",
+          "subcategoria": "ARROZ",
+          "unidadMedida": "KILOGRAMO",
+          "cantidadRequerida": 10.5,
+          "periodicidad": "SEMANAL"
+        },
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subcategoria": {
+            "type": "string",
+            "enum": [
+              "SILLA",
+              "MESA",
+              "BANCO",
+              "COLCHON",
+              "FIDEOS_SECOS",
+              "ARROZ",
+              "LEGUMBRES_SECAS",
+              "ACEITE_VEGETAL",
+              "TOMATE",
+              "FRUTA",
+              "CAMPERA",
+              "REMERA",
+              "PANTALON",
+              "ROPA_INFANTIL",
+              "FRAZADA"
+            ]
+          },
+          "unidadMedida": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "CAJA",
+              "PAQUETE",
+              "LITRO"
+            ]
+          },
+          "cantidadRequerida": {
+            "type": "number"
+          },
+          "entidadBeneficiariaId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Se toma de entidadId en la URL",
+            "readOnly": true
+          },
+          "periodicidad": {
+            "type": "string",
+            "enum": [
+              "DIARIA",
+              "SEMANAL",
+              "MENSUAL",
+              "ANUAL"
+            ]
+          }
+        },
+        "required": [
+          "cantidadRequerida",
+          "descripcion",
+          "periodicidad",
+          "subcategoria",
+          "unidadMedida"
+        ]
+      },
+      "NecesidadExtraordinariaDTO": {
+        "type": "object",
+        "example": {
+          "descripcion": "Se necesitan sillas",
+          "subcategoria": "SILLA",
+          "unidadMedida": "UNIDAD",
+          "cantidadRequerida": 3,
+          "tipoExtraordinario": "INUNDACION"
+        },
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subcategoria": {
+            "type": "string",
+            "enum": [
+              "SILLA",
+              "MESA",
+              "BANCO",
+              "COLCHON",
+              "FIDEOS_SECOS",
+              "ARROZ",
+              "LEGUMBRES_SECAS",
+              "ACEITE_VEGETAL",
+              "TOMATE",
+              "FRUTA",
+              "CAMPERA",
+              "REMERA",
+              "PANTALON",
+              "ROPA_INFANTIL",
+              "FRAZADA"
+            ]
+          },
+          "unidadMedida": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "CAJA",
+              "PAQUETE",
+              "LITRO"
+            ]
+          },
+          "cantidadRequerida": {
+            "type": "number"
+          },
+          "entidadBeneficiariaId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Se toma de entidadId en la URL",
+            "readOnly": true
+          },
+          "tipoExtraordinario": {
+            "type": "string",
+            "enum": [
+              "INUNDACION",
+              "SISMO",
+              "OLA_POLAR"
+            ]
+          }
+        },
+        "required": [
+          "cantidadRequerida",
+          "descripcion",
+          "subcategoria",
+          "tipoExtraordinario",
+          "unidadMedida"
+        ]
+      },
+      "ImportacionDonantesDTO": {
+        "type": "object",
+        "example": {
+          "cantidadImportados": 20000
+        },
+        "properties": {
+          "cantidadImportados": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CargaDonacionDTO": {
+        "type": "object",
+        "example": {
+          "donanteId": 1,
+          "descripcion": "Muebles y alimentos para donar",
+          "items": [
+            {
+              "descripcion": "Sillas de oficina usadas",
+              "categoria": "MOBILIARIO",
+              "subcategoria": "SILLA",
+              "unidadMedida": "UNIDAD",
+              "cantidad": 3,
+              "condicion": "USADO",
+              "foto": "https://example.org/sillas.jpg",
+              "pesoKg": 15,
+              "volumenM3": 2,
+              "alturaM": 1
+            },
+            {
+              "descripcion": "Arroz a granel",
+              "categoria": "ALIMENTOS",
+              "subcategoria": "ARROZ",
+              "unidadMedida": "KILOGRAMO",
+              "cantidad": 2.5,
+              "fechaVencimiento": "2030-12-31",
+              "pesoKg": 3,
+              "volumenM3": 1,
+              "alturaM": 1
+            }
+          ]
+        },
+        "properties": {
+          "donanteId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "descripcion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemDonadoDTO"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "descripcion",
+          "donanteId",
+          "items"
+        ]
+      },
+      "AsignarEntidadDTO": {
+        "type": "object",
+        "example": {
+          "entidadId": 1
+        },
+        "properties": {
+          "entidadId": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "entidadId"
+        ]
+      },
+      "Vinculacion": {
+        "type": "object",
+        "properties": {
+          "donanteId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entidadIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "SolicitudAsignacionDTO": {
+        "type": "object",
+        "example": {
+          "descripcion": "Sillas de oficina usadas",
+          "categoria": "MOBILIARIO",
+          "subcategoria": "SILLA",
+          "unidadMedida": "UNIDAD",
+          "cantidad": 3,
+          "condicion": "USADO",
+          "foto": "https://example.org/sillas.jpg",
+          "pesoKg": 15,
+          "volumenM3": 2,
+          "alturaM": 1
+        },
+        "properties": {
+          "descripcion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "categoria": {
+            "type": "string",
+            "enum": [
+              "ALIMENTOS",
+              "MOBILIARIO",
+              "VESTIMENTA"
+            ]
+          },
+          "subcategoria": {
+            "type": "string",
+            "enum": [
+              "SILLA",
+              "MESA",
+              "BANCO",
+              "COLCHON",
+              "FIDEOS_SECOS",
+              "ARROZ",
+              "LEGUMBRES_SECAS",
+              "ACEITE_VEGETAL",
+              "TOMATE",
+              "FRUTA",
+              "CAMPERA",
+              "REMERA",
+              "PANTALON",
+              "ROPA_INFANTIL",
+              "FRAZADA"
+            ]
+          },
+          "unidadMedida": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "CAJA",
+              "PAQUETE",
+              "LITRO"
+            ]
+          },
+          "cantidad": {
+            "type": "number"
+          },
+          "foto": {
+            "type": "string"
+          },
+          "condicion": {
+            "type": "string",
+            "description": "Obligatoria en MOBILIARIO y VESTIMENTA; omitir en ALIMENTOS.",
+            "enum": [
+              "NUEVO",
+              "USADO"
+            ]
+          },
+          "fechaVencimiento": {
+            "type": "string",
+            "format": "date",
+            "description": "Obligatoria para los alimentos del catálogo; omitir en otras categorías."
+          },
+          "pesoKg": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Peso total de este renglón, no por unidad. Obligatorio antes de asignar."
+          },
+          "volumenM3": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Volumen total de este renglón, no por unidad. Obligatorio antes de asignar."
+          },
+          "alturaM": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Altura máxima del renglón. Obligatoria antes de asignar."
+          }
+        },
+        "required": [
+          "cantidad",
+          "categoria",
+          "descripcion",
+          "subcategoria",
+          "unidadMedida"
+        ]
+      },
+      "EntidadCandidataDTO": {
+        "type": "object",
+        "properties": {
+          "entidadBeneficiariaId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "razonSocial": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "puntaje": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ResultadoMatchmakingDTO": {
+        "type": "object",
+        "properties": {
+          "porCompatibilidad": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntidadCandidataDTO"
+            }
+          },
+          "porSubatencion": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntidadCandidataDTO"
+            }
+          },
+          "interseccion": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntidadCandidataDTO"
+            }
+          }
+        }
+      },
+      "CambioEstadoDTO": {
+        "type": "object",
+        "example": {
+          "nuevoEstado": "LISTA_PARA_ENTREGAR",
+          "justificacion": "Ruta planificada para la entrega"
+        },
+        "properties": {
+          "nuevoEstado": {
+            "type": "string",
+            "enum": [
+              "EN_DEPOSITO",
+              "ASIGNACION_REALIZADA",
+              "LISTA_PARA_ENTREGAR",
+              "EN_TRASLADO",
+              "ENTREGADA",
+              "ENTREGA_FALLIDA",
+              "VENCIDA"
+            ]
+          },
+          "justificacion": {
+            "type": "string"
+          },
+          "origenEvento": {
+            "type": "string"
+          },
+          "eventoId": {
+            "type": "string",
+            "readOnly": true
+          },
+          "seguimientoUrl": {
+            "type": "string",
+            "readOnly": true
+          },
+          "fechaHoraEntrega": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true
+          },
+          "patenteCamion": {
+            "type": "string",
+            "readOnly": true
+          }
+        },
+        "required": [
+          "nuevoEstado"
+        ]
+      },
+      "DonacionDestacadaDTO": {
+        "type": "object",
+        "properties": {
+          "categoria": {
+            "type": "string",
+            "enum": [
+              "ALIMENTOS",
+              "MOBILIARIO",
+              "VESTIMENTA"
+            ]
+          },
+          "subcategoria": {
+            "type": "string",
+            "enum": [
+              "SILLA",
+              "MESA",
+              "BANCO",
+              "COLCHON",
+              "FIDEOS_SECOS",
+              "ARROZ",
+              "LEGUMBRES_SECAS",
+              "ACEITE_VEGETAL",
+              "TOMATE",
+              "FRUTA",
+              "CAMPERA",
+              "REMERA",
+              "PANTALON",
+              "ROPA_INFANTIL",
+              "FRAZADA"
+            ]
+          },
+          "cantidad": {
+            "type": "number"
+          },
+          "unidadMedida": {
+            "type": "string",
+            "enum": [
+              "UNIDAD",
+              "KILOGRAMO",
+              "CAJA",
+              "PAQUETE",
+              "LITRO"
+            ]
+          },
+          "entidad": {
+            "type": "string"
+          },
+          "fechaEntrega": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PaginaDTODonacionDTO": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DonacionDTO"
+            }
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TimeStampDTO": {
+        "type": "object",
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "EN_DEPOSITO",
+              "ASIGNACION_REALIZADA",
+              "LISTA_PARA_ENTREGAR",
+              "EN_TRASLADO",
+              "ENTREGADA",
+              "ENTREGA_FALLIDA",
+              "VENCIDA"
+            ]
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "justificacion": {
+            "type": "string"
+          }
+        }
+      },
+      "CamionEnCursoDTO": {
+        "type": "object",
+        "properties": {
+          "patente": {
+            "type": "string"
+          },
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "ubicacionActualizadaEn": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ubicacionSimulada": {
+            "type": "boolean"
+          },
+          "donacionesEnTraslado": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DonacionPendienteDTO": {
+        "type": "object",
+        "properties": {
+          "idDonacion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entidadBeneficiariaAsociadaID": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "direccionDestino": {
+            "$ref": "#/components/schemas/DireccionDTO"
+          },
+          "pesoKG": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "volumenM3": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "alturaM": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CiudadPublica": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "provincia": {
+            "$ref": "#/components/schemas/Provincia"
+          }
+        }
+      },
+      "Direccion": {
+        "type": "object",
+        "properties": {
+          "ciudad": {
+            "$ref": "#/components/schemas/CiudadPublica"
+          }
+        }
+      },
+      "FichaPublicaEntidadDTO": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activa": {
+            "type": "boolean"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "personaJuridica": {
+            "$ref": "#/components/schemas/Persona"
+          },
+          "direccion": {
+            "$ref": "#/components/schemas/Direccion"
+          }
+        }
+      },
+      "Persona": {
+        "type": "object",
+        "properties": {
+          "razonSocial": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "rubro": {
+            "type": "string"
+          }
+        }
+      },
+      "Provincia": {
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
+      "PaginaDTOEntidadBeneficiariaDTO": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntidadBeneficiariaDTO"
+            }
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PaginaDTODonanteDTO": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DonanteDTO"
+            }
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "keycloak": {
+        "type": "oauth2",
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "http://localhost:8180/realms/donatrack/protocol/openid-connect/auth",
+            "tokenUrl": "http://localhost:8180/realms/donatrack/protocol/openid-connect/token",
+            "scopes": {
+              "openid": "Cuenta de DonaTrack"
+            }
+          }
+        }
+      }
+    }
+  }
+}
