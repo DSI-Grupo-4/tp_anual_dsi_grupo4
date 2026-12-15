@@ -150,6 +150,7 @@
 ├── servicio-incentivos
 │   ├── Makefile
 │   ├── README.md
+│   ├── credentials.env.example
 │   ├── docker-compose.yml
 │   ├── pom.xml
 │   ├── src
@@ -187,7 +188,7 @@
     └── systemd
         └── donatrack-supervisor.service
 
-65 directories, 107 files
+65 directories, 108 files
 ```
 <!-- TREE_END -->
 
