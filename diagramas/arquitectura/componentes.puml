@@ -1,8 +1,10 @@
 @startuml componentes
 
-title DonaTrack - Diagrama de componentes (Entrega 6)
+title DonaTrack - Diagrama de componentes
 
-' Líneas punteadas: integraciones definidas pero todavía no implementadas (ver servicio-web/README.md).
+' Refleja el sistema tal como quedó desplegado: el proxy inverso que publica
+' todo detrás de un dominio con TLS, los cuatro servicios de dominio, el cliente
+' web, la infraestructura de datos y mensajería, y el stack de observabilidad.
 skinparam componentStyle uml2
 skinparam shadowing false
 skinparam defaultFontName "Fira Sans"
@@ -10,6 +12,8 @@ skinparam ArrowColor #444444
 skinparam component {
   BackgroundColor #FFFFFF
   BorderColor #5b16e0
+  BorderColor<<externo>> #575468
+  BackgroundColor<<externo>> #F1F1F5
 }
 skinparam database {
   BackgroundColor #F1F1F5
@@ -19,11 +23,18 @@ skinparam queue {
   BackgroundColor #F1F1F5
   BorderColor #575468
 }
+skinparam package {
+  BackgroundColor #FCFCFE
+  BorderColor #C9C4E0
+}
 
-actor "Persona donante\nEntidad beneficiaria\nPersona administradora" as usuario
+actor "Persona donante\nEntidad beneficiaria\nPersona administradora\nVisitante sin cuenta" as usuario
+
 node "Navegador" as navegador {
   component "Vistas HTML + CSS\n(app.js, mapa.js con Leaflet)" as vistas
 }
+
+component "Caddy\nproxy inverso con TLS" as proxy
 
 package "servicio-web (8085) - cliente liviano" as web {
   component "Controllers MVC" as controllers
@@ -32,10 +43,10 @@ package "servicio-web (8085) - cliente liviano" as web {
   component "PropagadorCredenciales" as propagador
   controllers --> plantillas
   controllers --> clientes
-  clientes ..> propagador : token del usuario\n(Persona 2)
+  clientes ..> propagador : token del usuario
 }
 
-package "Servicios de aplicación" {
+package "Servicios de aplicación" as apps {
   component "servicio-donaciones (8080)" as donaciones
   component "servicio-incentivos (8081)" as incentivos
   component "servicio-notificaciones (8082)" as notificaciones
@@ -44,17 +55,42 @@ package "Servicios de aplicación" {
 
 component "Keycloak (8180)\nrealm donatrack, tema donatrack" as keycloak
 component "n8n (5678)" as n8n
+component "Supervisor\n(supervision/Supervisor.java)" as supervisor
 component "Tiles de OpenStreetMap" as osm <<externo>>
 component "Planificador de rutas" as planificador <<externo>>
+component "Discord" as discord <<externo>>
+component "Twilio (SMS y WhatsApp)" as twilio <<externo>>
+component "SMTP" as smtp <<externo>>
+
 queue "RabbitMQ" as rabbit
 database "MySQL\n(donaciones, incentivos,\nnotificaciones, keycloak)" as mysql
 database "MongoDB\n(logistica)" as mongo
 
+package "Observabilidad" as obs {
+  component "Prometheus" as prometheus
+  component "blackbox-exporter" as blackbox
+  component "Alertmanager" as alertmanager
+  component "Grafana" as grafana
+  component "Loki + Alloy" as loki
+  component "Tempo" as tempo
+  prometheus --> alertmanager : alertas
+  prometheus --> blackbox : sondas de salud
+  grafana --> prometheus
+  grafana --> loki
+  grafana --> tempo
+}
+
 usuario --> vistas
-vistas --> controllers : HTTP (páginas y JSON del mapa)
+vistas --> proxy : HTTPS
+proxy --> controllers : páginas y JSON del mapa
+proxy --> donaciones : API REST y GraphQL
+proxy --> incentivos : API REST
+proxy --> logistica : API REST
+proxy --> keycloak : OIDC
+proxy --> grafana
+proxy --> n8n
 vistas --> osm : imágenes del mapa
-vistas ..> keycloak : login y registro (OIDC)
-controllers ..> keycloak : sesión OIDC (Persona 2)
+controllers ..> keycloak : sesión OIDC
 
 clientes --> donaciones : REST
 clientes --> incentivos : REST
@@ -67,6 +103,9 @@ donaciones --> rabbit : eventos
 incentivos --> rabbit : eventos
 rabbit --> notificaciones : cola de notificaciones
 incentivos --> n8n : webhook de insignias
+n8n --> discord : aviso de insignia
+notificaciones --> twilio
+notificaciones --> smtp
 logistica --> planificador : solicitud de rutas
 planificador --> logistica : callback
 
@@ -76,10 +115,25 @@ notificaciones --> mysql
 keycloak --> mysql
 logistica --> mongo
 
+' Las sondas, el raspado y la supervisión alcanzan a los cuatro servicios y al
+' cliente web por igual: se dibujan contra el paquete para no repetir la misma
+' flecha cinco veces.
+blackbox ..> apps : liveness y readiness
+blackbox ..> web
+prometheus ..> apps : /actuator/prometheus
+supervisor ..> apps : reinicio ante fallo
+supervisor ..> web
+
 note bottom of logistica
   No invoca a Donaciones, Incentivos
   ni Notificaciones: deja la información
   disponible por API.
+end note
+
+note right of proxy
+  Único punto de entrada publicado.
+  Los paneles de administración quedan
+  detrás de autenticación básica.
 end note
 
 @enduml

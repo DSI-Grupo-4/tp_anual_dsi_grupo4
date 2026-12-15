@@ -1,0 +1,157 @@
+@startuml casos-de-uso
+
+title DonaTrack - Modelo de casos de uso
+
+' Fuente: los controladores de servicio-web y las APIs REST de los cuatro
+' servicios de dominio. Cada caso de uso corresponde a una operación que un
+' actor puede iniciar; las reacciones internas del sistema (publicar un evento,
+' actualizar el progreso de una misión) no son casos de uso y no figuran acá.
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName "Fira Sans"
+skinparam ArrowColor #444444
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #5b16e0
+}
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #5b16e0
+  BorderColor<<externo>> #575468
+  BackgroundColor<<externo>> #F1F1F5
+}
+skinparam package {
+  BackgroundColor #FCFCFE
+  BorderColor #C9C4E0
+}
+
+actor "Visitante" as visitante
+actor "Usuario registrado" as usuario
+actor "Persona donante" as donante
+actor "Entidad beneficiaria" as entidad
+actor "Persona administradora" as admin
+
+' Los tres perfiles con cuenta heredan lo que puede hacer cualquier usuario
+' registrado: entrar al sistema y completar los datos de su cuenta.
+usuario <|-- donante
+usuario <|-- entidad
+usuario <|-- admin
+actor "Chofer" as chofer
+actor "Planificador de rutas externo" as planificador
+actor "Tareas programadas" as reloj
+
+rectangle "DonaTrack" {
+
+  package "Acceso público" as pub {
+    usecase "Ver la portada con el impacto del mes" as UC01
+    usecase "Explorar la galería de entregas" as UC02
+    usecase "Ver el mapa de entregas" as UC03
+    usecase "Registrarse en la plataforma" as UC04
+    usecase "Iniciar sesión" as UC05
+    usecase "Completar los datos de la cuenta" as UC06
+  }
+
+  package "Portal del donante" as pdon {
+    usecase "Consultar el panel con su resumen" as UC10
+    usecase "Registrar una solicitud de donación" as UC11
+    usecase "Consultar sus donaciones" as UC12
+    usecase "Explorar entidades beneficiarias\ny sus necesidades" as UC13
+    usecase "Seguir sus entregas en el mapa" as UC14
+    usecase "Consultar su categoría, misiones\ne insignias" as UC15
+    usecase "Mostrar u ocultar una insignia" as UC16
+  }
+
+  package "Portal de la entidad beneficiaria" as pent {
+    usecase "Registrar y gestionar necesidades" as UC20
+    usecase "Consultar las donaciones asignadas" as UC21
+    usecase "Confirmar la recepción de una entrega" as UC22
+    usecase "Registrar una entrega no recibida\no un incidente" as UC23
+    usecase "Seguir las entregas en camino" as UC24
+    usecase "Adjuntar fotos de la recepción" as UC25
+  }
+
+  package "Administración de donantes y donaciones" as padm {
+    usecase "Gestionar donantes\n(alta, baja, reactivación)" as UC30
+    usecase "Importar donantes desde un CSV" as UC31
+    usecase "Gestionar entidades beneficiarias" as UC32
+    usecase "Registrar una donación\nen nombre de un donante" as UC33
+    usecase "Vencer o eliminar una donación" as UC34
+    usecase "Ejecutar los algoritmos de asignación" as UC35
+    usecase "Confirmar la asignación a una entidad" as UC36
+    usecase "Consultar reportes y ranking mensual" as UC37
+  }
+
+  package "Logística" as plog {
+    usecase "Gestionar camiones y choferes" as UC40
+    usecase "Planificar rutas de entrega" as UC41
+    usecase "Iniciar una ruta" as UC42
+    usecase "Monitorear camiones y entregas" as UC43
+    usecase "Reingresar una entrega al depósito" as UC44
+    usecase "Informar la ubicación del camión" as UC45
+    usecase "Informar un plan de rutas\npor la URL de callback" as UC46 <<externo>>
+  }
+
+  package "Procesos automáticos" as pauto {
+    usecase "Notificar a los donantes inactivos" as UC50
+    usecase "Cerrar el ranking mensual" as UC51
+    usecase "Reintentar los avisos pendientes" as UC52
+  }
+}
+
+visitante --> UC01
+visitante --> UC02
+visitante --> UC03
+visitante --> UC04
+visitante --> UC05
+usuario --> UC05
+usuario --> UC06
+
+donante --> UC10
+donante --> UC11
+donante --> UC12
+donante --> UC13
+donante --> UC14
+donante --> UC15
+donante --> UC16
+
+entidad --> UC20
+entidad --> UC21
+entidad --> UC22
+entidad --> UC23
+entidad --> UC24
+
+admin --> UC30
+admin --> UC31
+admin --> UC32
+admin --> UC33
+admin --> UC34
+admin --> UC35
+admin --> UC36
+admin --> UC37
+admin --> UC40
+admin --> UC41
+admin --> UC42
+admin --> UC43
+admin --> UC44
+
+chofer --> UC45
+planificador --> UC46
+reloj --> UC50
+reloj --> UC51
+reloj --> UC52
+
+UC04 ..> UC06 : <<include>>
+UC22 ..> UC25 : <<include>>
+UC35 <.. UC36 : <<include>>
+UC41 ..> UC46 : <<extend>>
+
+note bottom of pauto
+  Las tareas programadas no tienen interfaz:
+  las dispara el planificador de tareas de
+  cada servicio.
+end note
+
+@enduml

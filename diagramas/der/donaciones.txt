@@ -1,35 +1,36 @@
 // DER fisico - Servicio de Donaciones (esquema: donaciones)
 // Pegar en https://dbdiagram.io/d para ver y exportar el diagrama.
-// Las referencias a otros servicios (Logistica, Incentivos) NO llevan FK: no hay
-// ninguna en este esquema porque Donaciones no guarda IDs de ellos.
+// Generado contra el esquema real (db/donaciones.sql).
 //
-// Entrega 5 -- actualizado contra el esquema físico real (db/donaciones.sql):
-//   - persona_humana/persona_juridica: la PK/FK compartida con persona es la
-//     columna "id" (no "persona_id" como decía esta versión -- el código
-//     JPA y el .sql ya usaban "id"; ver D-030).
-//   - donante.activo / entidad_beneficiaria.activa: baja lógica -- ninguna
-//     de las dos tablas se borra NUNCA físicamente desde la aplicación (ver
-//     GestorDonantes.eliminar(), EntidadBeneficiariaService.eliminar()).
-//     Inactivo/a: no puede iniciar operaciones nuevas ni modificar sus
-//     datos (ni, para la entidad, sus necesidades); reactivar() es la
-//     única modificación permitida. La entidad inactiva además queda
-//     excluida de nuevas asignaciones y del matchmaking.
-//   - Por eso ninguna FK hacia donante o entidad_beneficiaria lleva ON
-//     DELETE SET NULL/CASCADE (se documenta como note, DBML no soporta
-//     "on delete"/"check" en la sintaxis corta de columna): si esas filas
-//     nunca se borran, no hace falta, y si se intentara un borrado físico
-//     real (fuera de la app) MySQL debe rechazarlo (RESTRICT, el default
-//     sin cláusula ON DELETE) en vez de desvincular una donación histórica
-//     o borrar necesidades en cascada. El borrado de una Necesidad
-//     referenciada por donacion.necesidad_asignada_id se bloquea a nivel
-//     aplicación en CUALQUIER estado de la donación (ver NecesidadService.eliminar()).
-//   - candidata_matchmaking.entidad_beneficiaria_id sigue con ON DELETE
-//     CASCADE: es un snapshot descartable del último matchmaking corrido,
-//     no historial (en la práctica hoy es inalcanzable, porque
-//     entidad_beneficiaria nunca se borra).
-//   - Desnormalizaciones ya presentes y a mantener (no agregar más): ver
-//     notas en donacion.estado_actual, donacion.donante_id, necesidad.cantidad_recibida
-//     y candidata_matchmaking más abajo.
+// Las referencias a otros servicios (Logistica, Incentivos) NO llevan FK: no
+// hay ninguna en este esquema porque Donaciones no guarda IDs de ellos.
+//
+// Criterios de borrado:
+//   - donante.activo y entidad_beneficiaria.activa son bajas logicas: ninguna
+//     de las dos tablas se borra nunca fisicamente desde la aplicacion
+//     (GestorDonantes.eliminar(), EntidadBeneficiariaService.eliminar()).
+//     Inactivo/a no puede iniciar operaciones nuevas ni modificar sus datos
+//     -- ni, para la entidad, sus necesidades -- y reactivar() es la unica
+//     modificacion permitida. La entidad inactiva ademas queda excluida de
+//     nuevas asignaciones y del matchmaking.
+//   - Por eso ninguna FK hacia donante o entidad_beneficiaria lleva ON DELETE
+//     SET NULL ni CASCADE: si esas filas nunca se borran no hace falta, y si
+//     alguien intentara un borrado fisico por fuera de la aplicacion, MySQL
+//     debe rechazarlo (RESTRICT, que es el default sin clausula ON DELETE) en
+//     vez de desvincular una donacion historica o borrar necesidades en
+//     cascada. El borrado de una Necesidad referenciada por
+//     donacion.necesidad_asignada_id se bloquea en la aplicacion en cualquier
+//     estado de la donacion (NecesidadService.eliminar()).
+//     DBML no admite "on delete" ni "check" en la sintaxis corta de columna,
+//     asi que esto se documenta como nota.
+//   - candidata_matchmaking.entidad_beneficiaria_id si lleva ON DELETE
+//     CASCADE: es una foto descartable del ultimo matchmaking corrido, no
+//     historial. En la practica hoy es inalcanzable, porque
+//     entidad_beneficiaria nunca se borra.
+//
+// Desnormalizaciones presentes, y las unicas que hay que mantener: ver las
+// notas de donacion.estado_actual, donacion.donante_id,
+// necesidad.cantidad_recibida y candidata_matchmaking mas abajo.
 
 Enum tipo_persona {
   HUMANA
@@ -127,6 +128,12 @@ Table persona_humana {
   edad int [null, note: 'NULL cuando viene del CSV de importacion']
   documento varchar(20) [null]
   genero genero [null]
+  // Direccion de la persona humana, aplanada en la misma tabla: el donante
+  // tiene una sola y no se consulta por separado.
+  calle varchar(255) [null]
+  numero varchar(255) [null]
+  nombre_ciudad varchar(255) [null]
+  nombre_provincia varchar(255) [null]
 }
 
 Table persona_juridica {
@@ -174,6 +181,10 @@ Table entidad_beneficiaria {
   dir_numero varchar(20)
   dir_ciudad varchar(100)
   dir_provincia varchar(100)
+  // Coordenadas de la sede. Las usa el mapa publico: se copian al lote en el
+  // momento del envio, asi que un cambio posterior no reescribe los envios ya hechos.
+  dir_latitud double [null]
+  dir_longitud double [null]
   activa boolean [not null, default: true, note: 'Baja lógica: nunca se borra físicamente. Inactiva no puede iniciar operaciones nuevas ni modificar sus datos/necesidades, y queda excluida de nuevas asignaciones y del matchmaking; reactivar() es la única modificación permitida']
 }
 

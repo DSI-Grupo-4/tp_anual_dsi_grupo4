@@ -1,134 +1,169 @@
-// =====================================================================
-// DonaTrack - Servicio de Logística - Modelo de datos físico (MongoDB)
-// Entrega 5: persistencia políglota. Ya no es un DER relacional (MySQL) --
-// es un documento por colección, generado a partir de las clases @Document
-// reales en domain/rutas y domain/eventos y de GeneradorIds/Secuencia.
-// =====================================================================
+// Modelo de datos fisico - Servicio de Logistica (MongoDB, base: logistica)
+// Pegar en https://dbdiagram.io/d para ver y exportar el diagrama.
+//
+// Logistica NO usa un motor relacional: persiste documentos en MongoDB. Este
+// archivo traduce ese modelo a la notacion de dbdiagram para poder dibujarlo
+// junto con los otros tres, con dos convenciones:
+//
+//   - Una coleccion se dibuja como Table.
+//   - Un documento EMBEBIDO (que no tiene coleccion propia y solo existe
+//     dentro de su padre) tambien se dibuja como Table, pero su nombre lleva
+//     el prefijo "emb_" y la relacion que lo une al padre es de composicion:
+//     si se borra el padre, desaparece con el.
+//
+// Los ids son enteros secuenciales, no ObjectId: los asigna GeneradorIds justo
+// antes del primer guardado de cada documento, para no romper el contrato de
+// la API REST ni el broker con Donaciones. El contador de cada coleccion vive
+// en la coleccion secuencias. EventoLogistico es la unica excepcion: usa un
+// UUID propio generado en su constructor.
 
-Base de datos: logistica (MongoDB, replica set único para Logística)
-IDs: enteros secuenciales (no ObjectId) asignados por GeneradorIds justo antes
-del primer guardado de cada documento, para no romper el contrato de la API
-REST, el broker con Donaciones ni los ejemplos de Postman/Swagger. El contador
-de cada colección vive en secuencias (ver más abajo). EventoLogistico es la
-única excepción: usa UUID propio, generado en su constructor, no por
-GeneradorIds (no participa del contrato de ids enteros).
-
-// ---------------------------------------------------------------------
-// camiones
-// ---------------------------------------------------------------------
-{
-  _id                  : Int               // GeneradorIds("camion")
-  patente               : String            [index unique]
-  capacidadVolumenM3    : Int
-  alturaM               : Int
-  capacidadCargaKg      : Int
-  estadoCamion          : String            [index]  // DISPONIBLE | ASIGNADO | EN_RUTA | FUERA_DE_SERVICIO
-  // Última ubicación informada (null hasta que el camión informe una). La informa el chofer o el simulador de la demo.
-  latitud               : Double | null
-  longitud              : Double | null
-  ubicacionActualizadaEn: DateTime(UTC) | null
-  ubicacionSimulada     : Boolean | null    // true si la generó el simulador y no el chofer
+Table camiones {
+  _id int [pk, note: 'GeneradorIds("camion")']
+  patente varchar [not null, unique]
+  capacidadVolumenM3 int [not null]
+  alturaM int [not null]
+  capacidadCargaKg int [not null]
+  estadoCamion estado_camion [not null, note: 'indexado']
+  latitud double [null, note: 'ultima ubicacion informada; null hasta el primer reporte']
+  longitud double [null]
+  ubicacionActualizadaEn datetime [null]
+  ubicacionSimulada boolean [null, note: 'true si la genero el simulador y no el chofer']
 }
 
-// ---------------------------------------------------------------------
-// choferes
-// ---------------------------------------------------------------------
-{
-  _id         : Int                        // GeneradorIds("chofer")
-  nombre      : String
-  dni         : Int                         [index unique]
-  habilitado  : Boolean                     [index]
+Table choferes {
+  _id int [pk, note: 'GeneradorIds("chofer")']
+  nombre varchar [not null]
+  dni int [not null, unique]
+  habilitado boolean [not null, note: 'indexado']
 }
 
-// ---------------------------------------------------------------------
-// rutas
-// ---------------------------------------------------------------------
-{
-  _id             : Int                    // GeneradorIds("ruta")
-  camionAsociado  : DBRef -> camiones       // referencia: el estado del camión se lee siempre actual, no se copia
-  chofer          : DBRef -> choferes | null
-  fecha           : Date                    [index]
-  estadoRuta      : String                  [index]  // PLANIFICADA | INICIADA | FINALIZADA | CANCELADA
-  paradas         : [ Parada ]              // EMBEBIDAS, en orden de visita -- la ruta se lee con una sola consulta
+Table rutas {
+  _id int [pk, note: 'GeneradorIds("ruta")']
+  camionAsociado int [not null, ref: > camiones._id, note: 'DBRef: el estado del camion se lee siempre actual, no se copia']
+  chofer int [null, ref: > choferes._id, note: 'DBRef']
+  fecha date [not null, note: 'indexado']
+  estadoRuta estado_ruta [not null, note: 'indexado']
+  paradas emb_parada [note: 'arreglo EMBEBIDO, en orden de visita: la ruta se lee con una sola consulta']
 }
 
-// Parada (documento EMBEBIDO dentro de rutas.paradas -- sin colección propia)
-Parada {
-  idParada                         : Int    // == numeroParada, no es un id global
-  numeroParada                     : Int
-  idEntidadBeneficiariaAsociada    : Int    // ref. lógica -> servicio Donaciones (EntidadBeneficiaria)
-  direccion                        : Direccion   // embebido
-  entregas                         : [ DBRef -> entregas ]  // referencias: cada entrega se consulta también por separado
+Table emb_parada {
+  ruta_id int [not null, ref: > rutas._id, note: 'documento embebido en rutas.paradas; no tiene coleccion propia ni _id global']
+  idParada int [note: 'igual a numeroParada: no es un id global']
+  numeroParada int [not null]
+  idEntidadBeneficiariaAsociada int [not null, note: 'referencia logica al servicio de Donaciones: no hay FK']
+  direccion varchar [ref: - emb_direccion.id, note: 'embebido']
+  entregas int [note: 'arreglo de DBRef a entregas: cada entrega se consulta tambien por separado']
 }
 
-// ---------------------------------------------------------------------
-// entregas
-// ---------------------------------------------------------------------
-{
-  _id                              : Int    // GeneradorIds("entrega")
-  idDonacionAsociada                : Int    [index unique]  // ref. lógica -> Donacion; UNIQUE = idempotencia del lote
-  idEntidadBeneficiariaAsociada     : Int    [index]          // ref. lógica -> EntidadBeneficiaria
-  direccionDestino                 : Direccion   // embebido
-  estadoEntrega                    : String  [index]  // PENDIENTE | ASIGNADA_A_RUTA | EN_TRASLADO | ENTREGADA | NO_RECIBIDA | FALLIDA | REPLANIFICABLE
-  fecha                            : Date    [index]
-  fechaHoraEntrega                 : DateTime | null   // se completa al confirmar (ENTREGADA)
-  seguimientoUrl                   : String | null      // se completa al iniciar la ruta (RUTA_INICIADA)
-  fotos                            : [ FotoEntrega ]     // EMBEBIDAS: no existen sin la entrega
-  camionEntrega                    : DBRef -> camiones | null  // denormalizado a propósito respecto de rutas.camionAsociado
-  pesoKG                           : Int
-  volumenM3                        : Int
-  alturaM                          : Int
-  justificacionFallo               : String | null       // obligatoria si NO_RECIBIDA o FALLIDA
+Table entregas {
+  _id int [pk, note: 'GeneradorIds("entrega")']
+  idDonacionAsociada int [not null, unique, note: 'referencia logica a Donacion. El unique es lo que hace idempotente la recepcion del lote']
+  idEntidadBeneficiariaAsociada int [not null, note: 'referencia logica a EntidadBeneficiaria; indexado']
+  direccionDestino varchar [ref: - emb_direccion.id, note: 'embebido']
+  estadoEntrega estado_entrega [not null, note: 'indexado']
+  fecha date [not null, note: 'indexado']
+  fechaHoraEntrega datetime [null, note: 'se completa al confirmar la recepcion']
+  seguimientoUrl varchar [null, note: 'se completa al iniciar la ruta']
+  fotos emb_foto_entrega [note: 'arreglo EMBEBIDO: las fotos no existen sin su entrega']
+  camionEntrega int [null, ref: > camiones._id, note: 'DBRef desnormalizado a proposito respecto de rutas.camionAsociado: deja el comprobante de entrega completo aunque la ruta cambie']
+  pesoKG int [not null]
+  volumenM3 int [not null]
+  alturaM int [not null]
+  justificacionFallo varchar [null, note: 'obligatoria si el estado es NO_RECIBIDA o FALLIDA']
 }
 
-// Direccion (value object embebido, dentro de entregas y de Parada -- sin colección propia)
-Direccion {
-  calle    : String
-  numero   : String
-  ciudad   : Ciudad   // embebido
-  latitud  : Double | null   // opcional: la sede de la entidad ubicada en el mapa
-  longitud : Double | null
-}
-Ciudad {
-  nombre     : String
-  provincia  : Provincia  // embebido
-}
-Provincia {
-  nombre : String
+Table emb_foto_entrega {
+  entrega_id int [not null, ref: > entregas._id, note: 'documento embebido en entregas.fotos; no tiene coleccion propia']
+  url varchar [not null, note: 'apunta a GET /api/fotos/{id}, que sirve el archivo desde GridFS']
+  fecha date [not null]
 }
 
-// FotoEntrega (documento embebido dentro de entregas.fotos -- sin colección propia)
-FotoEntrega {
-  url   : String
-  fecha : Date
+Table emb_direccion {
+  id varchar [pk, note: 'objeto de valor embebido, dentro de entregas.direccionDestino y de emb_parada.direccion. No tiene coleccion propia ni id real: esta columna existe solo para poder dibujar la composicion']
+  calle varchar [not null]
+  numero varchar [not null]
+  ciudad varchar [ref: - emb_ciudad.id, note: 'embebido']
+  latitud double [null, note: 'opcional: ubica la sede de la entidad en el mapa publico']
+  longitud double [null]
 }
 
-// ---------------------------------------------------------------------
-// eventos_logisticos
-// ---------------------------------------------------------------------
-{
-  _id               : UUID                  // generado en el constructor, no por GeneradorIds
-  tipoEvento        : String                // RUTA_PLANIFICADA | RUTA_INICIADA | ENTREGA_EN_TRASLADO | ENTREGA_CONFIRMADA | ENTREGA_NO_RECIBIDA | ENTREGA_FALLIDA | ENTREGA_REPLANIFICADA
-  publicado         : Boolean               [index]  // Donaciones consulta solo los no publicados
-  entregaAsociada   : DBRef -> entregas      // Donaciones lee de ahí el id de donación y el camión
-  fechaGeneracion   : DateTime              [index]
-
-  // Bandeja de eventos de Logística; también funciona como historial de auditoría de cada entrega.
+Table emb_ciudad {
+  id varchar [pk, note: 'embebido dentro de Direccion; columna tecnica, igual que en emb_direccion']
+  nombre varchar [not null]
+  provincia varchar [ref: - emb_provincia.id, note: 'embebido']
 }
 
-// ---------------------------------------------------------------------
-// secuencias (soporte técnico de GeneradorIds -- no es dominio)
-// ---------------------------------------------------------------------
-{
-  _id   : String   // "camion" | "chofer" | "entrega" | "ruta"
-  valor : Long      // incrementado atómicamente con $inc + findAndModify antes de cada primer guardado
+Table emb_provincia {
+  id varchar [pk, note: 'embebido dentro de Ciudad; columna tecnica']
+  nombre varchar [not null]
 }
 
-// ---------------------------------------------------------------------
-// fs.files / fs.chunks  (GridFS: fotos de las entregas)
-// ---------------------------------------------------------------------
-// Las maneja GridFsTemplate, no son clases @Document. Cada foto subida con POST /api/fotos queda en fs.files
-// { _id: ObjectId, filename, length, uploadDate, metadata._contentType } y sus bloques en fs.chunks.
-// Solo se aceptan JPEG, PNG y WebP de hasta 5 MB (se verifica el contenido real del archivo).
-// La entrega NO referencia la foto por id: guarda la URL (http://.../api/fotos/{_id}) en entregas.fotos[].url.
+Table eventos_logisticos {
+  _id uuid [pk, note: 'generado en el constructor de EventoLogistico, no por GeneradorIds']
+  tipoEvento tipo_evento [not null]
+  publicado boolean [not null, note: 'indexado. Donaciones consulta solo los no publicados']
+  entregaAsociada int [not null, ref: > entregas._id, note: 'DBRef. Donaciones lee de ahi el id de donacion y el camion']
+  fechaGeneracion datetime [not null, note: 'indexado']
 
+  Note: 'Bandeja de eventos de Logistica hacia Donaciones. Tambien funciona como historial de auditoria de cada entrega: no se borra al publicar, solo se marca publicado'
+}
+
+Table secuencias {
+  _id varchar [pk, note: 'camion | chofer | entrega | ruta']
+  valor bigint [not null, note: 'se incrementa con $inc dentro de findAndModify antes de cada primer guardado']
+
+  Note: 'Soporte tecnico de GeneradorIds, no es dominio: es lo que permite que los ids sean enteros consecutivos y no ObjectId'
+}
+
+Table fs_files {
+  _id objectid [pk]
+  filename varchar
+  length bigint
+  uploadDate datetime
+  contentType varchar [note: 'metadata._contentType']
+
+  Note: 'GridFS. Las fotos de las entregas, manejadas por GridFsTemplate y no por una clase @Document. Solo se aceptan JPEG, PNG y WebP de hasta 5 MB, verificando el contenido real del archivo. La entrega no guarda este id: guarda la URL en emb_foto_entrega.url'
+}
+
+Table fs_chunks {
+  _id objectid [pk]
+  files_id objectid [not null, ref: > fs_files._id]
+  n int [not null]
+  data binary [not null]
+
+  Note: 'GridFS: los bloques binarios de cada archivo'
+}
+
+Enum estado_camion {
+  DISPONIBLE
+  ASIGNADO
+  EN_RUTA
+  FUERA_DE_SERVICIO
+}
+
+Enum estado_ruta {
+  PLANIFICADA
+  INICIADA
+  FINALIZADA
+  CANCELADA
+}
+
+Enum estado_entrega {
+  PENDIENTE
+  ASIGNADA_A_RUTA
+  EN_TRASLADO
+  ENTREGADA
+  NO_RECIBIDA
+  FALLIDA
+  REPLANIFICABLE
+}
+
+Enum tipo_evento {
+  RUTA_PLANIFICADA
+  RUTA_INICIADA
+  ENTREGA_EN_TRASLADO
+  ENTREGA_CONFIRMADA
+  ENTREGA_NO_RECIBIDA
+  ENTREGA_FALLIDA
+  ENTREGA_REPLANIFICADA
+}
