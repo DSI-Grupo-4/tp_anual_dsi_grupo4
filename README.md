@@ -50,6 +50,9 @@
 │   ├── arquitectura
 │   │   ├── componentes.puml
 │   │   └── img
+│   ├── casos-de-uso
+│   │   ├── casos-de-uso.puml
+│   │   └── img
 │   ├── ddc
 │   │   ├── donaciones.puml
 │   │   ├── img
@@ -64,11 +67,15 @@
 │       └── pdf
 ├── docker-compose.integration.yml
 ├── docs
-│   └── api
+│   ├── api
+│   │   ├── README.md
+│   │   ├── exportar-api.sh
+│   │   ├── graphql
+│   │   └── openapi
+│   └── casos-de-prueba
 │       ├── README.md
-│       ├── exportar-api.sh
-│       ├── graphql
-│       └── openapi
+│       ├── armar-docx.py
+│       └── casos-de-prueba.md
 ├── donatrack.ps1
 ├── donatrack.sh
 ├── endpoints.md
@@ -188,7 +195,7 @@
     └── systemd
         └── donatrack-supervisor.service
 
-65 directories, 108 files
+68 directories, 112 files
 ```
 <!-- TREE_END -->
 
