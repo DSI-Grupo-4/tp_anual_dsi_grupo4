@@ -381,6 +381,7 @@ docker compose -f docker-compose.integration.yml down
 ```
 
 - n8n (workflow de difusión de insignias de Incentivos): http://localhost:5678 -- para que publique en Discord hace falta `servicio-incentivos/credentials.env` con `DISCORD_WEBHOOK_URL`; se copia de `credentials.env.example`, que explica cómo generar el webhook. Sin esa variable el flujo corre pero el nodo de publicación falla. El archivo no se versiona: la URL del webhook es una credencial y Discord revoca las que aparecen en repositorios públicos.
+  El nodo "Guardar bitácora en Sheets" del flujo de difusión viene deshabilitado a propósito: usa una credencial de Google que no existe en una instalación nueva, y n8n se niega a activar el workflow entero si un nodo apunta a una credencial inexistente, con lo que ni siquiera se registra el webhook de insignias. Para recuperar la bitácora hay que crear la credencial de Google Sheets en n8n y quitarle el `"disabled": true` al nodo.
 - RabbitMQ (management UI): http://localhost:15672
 - Adminer (consola de administración de la base): http://localhost:8090 -- sistema `MySQL`, servidor `mysql`, usuario `root`, clave de `KEYCLOAK_DB_ROOT_PASSWORD` en `keycloak/.env` (si no existe, se usa el valor local `BasededatosTP1`), base `incentivos`, `notificaciones` o `donaciones`.
 - Mailpit (bandeja de prueba de los emails que envía Notificaciones): http://localhost:8025

@@ -236,6 +236,7 @@
       "position": [760, 160],
       "id": "guardar-bitacora",
       "name": "Guardar bitácora en Sheets",
+      "disabled": true,
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "ohTUXQfxhswyHQDw",
