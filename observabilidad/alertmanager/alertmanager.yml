@@ -43,6 +43,16 @@ inhibit_rules:
       - alertname = "DependenciaCaida"
     equal: ["servicio"]
 
+  # Si se cae MySQL o RabbitMQ, los cinco servicios quedan degradados a la vez
+  # y cada uno manda su DependenciaCaida: seis correos para un solo incidente,
+  # y los cinco de arriba dicen "revisa la dependencia" cuando el que la
+  # nombra es el sexto. No se comparan etiquetas a proposito: con la
+  # infraestructura abajo, ninguna queja de degradacion aporta nada.
+  - source_matchers:
+      - alertname = "InfraestructuraCaida"
+    target_matchers:
+      - alertname = "DependenciaCaida"
+
   # Mientras no haya sondeos, nada de lo que digan las reglas sobre servicios es
   # confiable.
   - source_matchers:

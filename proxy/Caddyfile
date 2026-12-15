@@ -38,12 +38,20 @@ notificaciones.{$DOMINIO} {
 	reverse_proxy 127.0.0.1:8082
 }
 
-# Logistica se consume desde Render, asi que normalmente no hay nada
-# escuchando en el 8083 y este subdominio responde 502. Se mantiene a
-# proposito: en cuanto alguien levante el modulo en la VM (perfil de Compose
-# logistica-local), vuelve a atender sin tocar ninguna configuracion.
+# Logistica no corre en esta maquina: esta desplegada en Render. Antes este
+# bloque apuntaba al 8083 local y devolvia 502, a la espera de que alguien
+# levantara el modulo aca; como en la practica no pasa, el subdominio pasa a
+# reenviar a Render y asi los doce servicios se alcanzan todos por el mismo
+# dominio. Para volver a servirlo desde la VM (perfil de Compose
+# logistica-local), reemplazar el destino por 127.0.0.1:8083.
+#
+# Render enruta por el nombre del host, asi que hay que reescribir la cabecera
+# Host: si llega la del subdominio propio, responde con su pagina de error en
+# vez de con el servicio.
 logistica.{$DOMINIO} {
-	reverse_proxy 127.0.0.1:8083
+	reverse_proxy https://tp-anual-dsi-grupo4-1.onrender.com {
+		header_up Host {upstream_hostport}
+	}
 }
 
 # --- Paneles ---

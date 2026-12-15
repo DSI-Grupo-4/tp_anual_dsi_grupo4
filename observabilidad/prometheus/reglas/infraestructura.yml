@@ -1,0 +1,141 @@
+# Reglas sobre lo que sostiene a los servicios, no sobre los servicios.
+#
+# Las de supervision.yml responden a "que proceso hay que reiniciar". Estas
+# responden a lo otro: cual de las dependencias falta, y que se esta por
+# romper aunque todavia no haya roto nada.
+#
+# Misma convencion de etiquetas: "accion" traduce el sintoma a lo que hay que
+# hacer, y ninguna de estas autoriza reiniciar un servicio, porque reiniciar
+# un proceso Java no levanta una base de datos ni libera un disco.
+groups:
+  - name: infraestructura
+    interval: 15s
+    rules:
+      # El complemento de DependenciaCaida: esa dice que un servicio esta
+      # degradado, esta dice por culpa de quien.
+      - alert: InfraestructuraCaida
+        expr: probe_success{job="infraestructura"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          accion: investigar
+        annotations:
+          resumen: "{{ $labels.componente }} no acepta conexiones"
+          descripcion: >-
+            Nadie escucha en {{ $labels.destino }}. Los servicios que dependen
+            de este componente van a quedar degradados o a fallar al arrancar.
+            Levantarlo con 'docker compose up -d {{ $labels.componente }}'
+            desde la raiz del repositorio. Reiniciar los servicios Java no
+            arregla esto y ademas gasta el cupo del cortacircuitos.
+
+      # Caddy renueva solo, asi que si esto se dispara es que la renovacion
+      # viene fallando. La causa habitual es el puerto 80 cerrado: es por
+      # donde Let's Encrypt valida el desafio, y es facil cerrarlo "porque
+      # total todo va por HTTPS".
+      - alert: CertificadoPorVencer
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 10
+        for: 10m
+        labels:
+          severity: warning
+          accion: investigar
+        annotations:
+          resumen: "El certificado de {{ $labels.url }} vence en {{ $value | printf \"%.0f\" }} dias"
+          descripcion: >-
+            Caddy renueva a los 30 dias de vida restante, asi que llegar a 10
+            significa que la renovacion falla. Revisar que el puerto 80 siga
+            abierto en el firewall, que es por donde se valida el desafio de
+            Let's Encrypt, y mirar los registros con
+            'docker logs donatrack-proxy'.
+
+      # El proxy es el unico punto de entrada: si no atiende, no importa que
+      # los cinco servicios esten sanos, el sistema esta caido para afuera.
+      - alert: ProxyNoAtiende
+        expr: probe_success{job="tls-publico"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          accion: investigar
+        annotations:
+          resumen: "{{ $labels.url }} no responde desde afuera"
+          descripcion: >-
+            El sondeo sale a internet y vuelve a entrar por el nombre publico,
+            asi que esto cubre el proxy, el DNS de DuckDNS y el firewall, no
+            solo al servicio de atras. Si fallan todos los nombres a la vez,
+            mirar el proxy; si falla uno solo, mirar su bloque en el Caddyfile.
+
+  - name: maquina
+    interval: 30s
+    rules:
+      # Lo que ninguna sonda de salud ve. Un disco lleno no apaga los
+      # servicios: los deja escribiendo errores, y MySQL se corrompe.
+      - alert: DiscoCasiLleno
+        # El punto de montaje es "/" y no "/host": con --path.rootfs,
+        # node-exporter quita ese prefijo y reporta las rutas como las ve el
+        # anfitrion. Comprobado contra la imagen; con "/host" la serie no
+        # existe y la alerta no se dispara nunca.
+        expr: >-
+          100 * (1 - node_filesystem_avail_bytes{mountpoint="/", fstype!="tmpfs"}
+          / node_filesystem_size_bytes{mountpoint="/", fstype!="tmpfs"}) > 85
+        for: 10m
+        labels:
+          severity: warning
+          accion: investigar
+        annotations:
+          resumen: "El disco de la maquina esta al {{ $value | printf \"%.0f\" }}%"
+          descripcion: >-
+            Lo que mas crece son los registros de los servicios en logs/ y las
+            imagenes y volumenes de Docker. Liberar con 'docker system prune'
+            y revisar el tamano de logs/. Con el disco lleno MySQL deja de
+            escribir y puede quedar inconsistente.
+
+      - alert: MemoriaCasiAgotada
+        expr: >-
+          100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 92
+        for: 10m
+        labels:
+          severity: warning
+          accion: investigar
+        annotations:
+          resumen: "La maquina esta usando el {{ $value | printf \"%.0f\" }}% de la memoria"
+          descripcion: >-
+            Son cinco procesos Java mas trece contenedores sobre 8 GB. Si esto
+            se sostiene, el nucleo va a matar al proceso mas grande, y el
+            supervisor lo va a reiniciar en un ciclo que no resuelve nada.
+
+  - name: mensajeria
+    interval: 30s
+    rules:
+      # Un mensaje aca es una notificacion que agoto sus tres reintentos: hay
+      # alguien que no se entero de lo que tenia que enterarse. No es urgente,
+      # pero hoy no se entera nadie de que paso.
+      - alert: NotificacionesFallidasSinRevisar
+        expr: rabbitmq_detailed_queue_messages{queue="donatrack.notificaciones.fallidas"} > 0
+        for: 5m
+        labels:
+          severity: info
+          accion: investigar
+        annotations:
+          resumen: "Hay {{ $value }} notificaciones en la cola de fallidas"
+          descripcion: >-
+            Cada mensaje agoto los tres reintentos del consumidor. Se los puede
+            ver en la consola de RabbitMQ. Revisar antes el registro de
+            Notificaciones: si todas fallaron por lo mismo (credenciales de
+            Twilio, SMTP caido), conviene arreglar la causa y recien despues
+            reencolarlas.
+
+      # La cola de entrada creciendo significa que el consumidor no da abasto
+      # o esta caido. A diferencia de la de fallidas, esto si se resuelve solo
+      # en cuanto el consumidor vuelve.
+      - alert: ColaDeNotificacionesCreciendo
+        expr: rabbitmq_detailed_queue_messages{queue="donatrack.notificaciones.solicitadas"} > 50
+        for: 5m
+        labels:
+          severity: warning
+          accion: investigar
+        annotations:
+          resumen: "La cola de notificaciones acumula {{ $value }} mensajes"
+          descripcion: >-
+            Donaciones e Incentivos estan publicando mas rapido de lo que
+            Notificaciones consume, o el consumidor esta caido. Mirar primero
+            si servicio-notificaciones responde: si esta abajo, ServicioCaido
+            ya aviso y esta alerta es una consecuencia.

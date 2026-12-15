@@ -21,3 +21,33 @@ modules:
       # un fallo de sondeo que no es del servicio.
       preferred_ip_protocol: ip4
       ip_protocol_fallback: false
+
+  # Conexion TCP a secas, para la infraestructura que no habla HTTP. No
+  # comprueba que el servicio responda bien: comprueba que haya alguien
+  # escuchando, que es lo que distingue "la base se cayo" de "la base esta
+  # lenta". Alcanza para saber cual de las dependencias falta cuando un
+  # servicio queda degradado.
+  tcp_conectar:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+
+  # Sondeo de los nombres publicos, por HTTPS y con verificacion del
+  # certificado. Existe por probe_ssl_earliest_cert_expiry: Caddy renueva solo,
+  # pero si la renovacion falla (por ejemplo, si se cierra el puerto 80, que es
+  # por donde se valida el desafio) no avisa nadie y nos enteramos el dia que
+  # el sitio deja de abrir.
+  #
+  # Se aceptan 401 y 302 ademas de 200: los paneles piden la clave del proxy y
+  # Keycloak redirige. Lo que importa es el handshake, que ocurre antes.
+  tls_publico:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      valid_status_codes: [200, 301, 302, 401]
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false

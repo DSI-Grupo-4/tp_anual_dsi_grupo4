@@ -69,6 +69,29 @@ services:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
+  # Metricas de la maquina: disco, memoria, carga. Es el unico componente que
+  # mira al anfitrion y no a la aplicacion, y cubre lo que ninguna sonda de
+  # salud puede ver -- un disco lleno no apaga los servicios, los deja
+  # escribiendo errores hasta que algo se corrompe.
+  #
+  # Necesita ver el sistema de archivos y los procesos del anfitrion, de ahi
+  # el montaje de / y pid: host. Se monta de solo lectura.
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: donatrack-node-exporter
+    command:
+      - --path.rootfs=/host
+      # Sin esto cuenta cada sistema de archivos de cada contenedor y el
+      # porcentaje de uso del disco real queda enterrado entre decenas de
+      # series que siempre estan al 100%.
+      - --collector.filesystem.mount-points-exclude=^/(host/)?(dev|proc|sys|run|var/lib/docker/.+)($$|/)
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    ports:
+      - "127.0.0.1:9100:9100"
+    restart: unless-stopped
+
   # Sondea las rutas de salud de los servicios. /actuator/prometheus no publica
   # el estado de salud, asi que sin esto Prometheus no podria alertar sobre la
   # diferencia entre liveness y readiness.

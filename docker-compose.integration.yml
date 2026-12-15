@@ -8,6 +8,10 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+      # Metricas del plugin rabbitmq_prometheus, que la imagen ya trae
+      # habilitado. Solo en 127.0.0.1: es una interfaz sin autenticacion y
+      # quien la necesita (Prometheus) entra por host.docker.internal.
+      - "127.0.0.1:15692:15692"
     healthcheck:
       # check_running y no ping: ping comprueba que el nodo Erlang responda,
       # pero sigue dando OK con la aplicacion del broker detenida

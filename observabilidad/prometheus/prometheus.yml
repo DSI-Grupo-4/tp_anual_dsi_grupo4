@@ -102,6 +102,81 @@ scrape_configs:
       - target_label: sonda
         replacement: readiness
 
+  # Infraestructura de la que dependen los servicios. Sin esto, cuando se cae
+  # la base lo unico que salta es DependenciaCaida, que dice "revisa la
+  # dependencia" sin decir cual. Son sondeos TCP: no hablan el protocolo de
+  # cada motor, solo comprueban que haya alguien escuchando, que es lo que
+  # hace falta para nombrar al culpable.
+  #
+  # MongoDB no figura: Logistica corre en Render con Atlas, asi que su base no
+  # se alcanza desde aca. Si Atlas se cae, Logistica deja de estar lista y eso
+  # ya lo ve donatrack-readiness.
+  - job_name: infraestructura
+    metrics_path: /probe
+    params:
+      module: [tcp_conectar]
+    static_configs:
+      - targets: ["host.docker.internal:3306"]
+        labels: { componente: mysql }
+      - targets: ["host.docker.internal:5672"]
+        labels: { componente: rabbitmq }
+      - targets: ["host.docker.internal:8180"]
+        labels: { componente: keycloak }
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: destino
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # Nombres publicos, por HTTPS. Lo que interesa es
+  # probe_ssl_earliest_cert_expiry: avisa si un certificado se acerca al
+  # vencimiento sin haberse renovado. De paso verifica que el proxy este
+  # atendiendo, que es el unico punto de entrada del sistema.
+  #
+  # Los nombres se resuelven por internet y vuelven a entrar a la misma
+  # maquina. Esta comprobado que la VM se alcanza por su propio nombre
+  # publico, tanto desde el anfitrion como desde un contenedor.
+  - job_name: tls-publico
+    metrics_path: /probe
+    params:
+      module: [tls_publico]
+    static_configs:
+      - targets:
+          - "https://app.donatrack-grupo4.duckdns.org/"
+          - "https://kc.donatrack-grupo4.duckdns.org/"
+          - "https://grafana.donatrack-grupo4.duckdns.org/"
+          - "https://alertas.donatrack-grupo4.duckdns.org/"
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: url
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # Recursos de la maquina. Es lo que ninguna sonda de salud puede ver: un
+  # disco lleno no apaga los servicios, los deja escribiendo errores.
+  - job_name: maquina
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # RabbitMQ publica sus propias metricas: el plugin rabbitmq_prometheus ya
+  # viene habilitado en la imagen. /metrics trae lo general; el detalle por
+  # cola hay que pedirlo aparte, y es el que dice si la cola de fallidas
+  # acumulo mensajes que nadie reviso.
+  - job_name: rabbitmq
+    static_configs:
+      - targets: ["host.docker.internal:15692"]
+
+  - job_name: rabbitmq-colas
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics]
+    static_configs:
+      - targets: ["host.docker.internal:15692"]
+
   # El sondeador visto a si mismo. Si se cae, las series probe_success no
   # desaparecen con valor 0: desaparecen del todo, y una regla sobre
   # probe_success == 0 no encontraria nada que evaluar. Sin este job el
