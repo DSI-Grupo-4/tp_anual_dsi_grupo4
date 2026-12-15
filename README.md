@@ -61,8 +61,8 @@
 │   │   └── notificaciones.puml
 │   └── der
 │       ├── donaciones.txt
-│       ├── incentivos.txt
 │       ├── img
+│       ├── incentivos.txt
 │       ├── logistica-documentos.puml
 │       ├── logistica.puml
 │       ├── notificaciones.txt
@@ -197,7 +197,7 @@
     └── systemd
         └── donatrack-supervisor.service
 
-68 directories, 112 files
+69 directories, 113 files
 ```
 <!-- TREE_END -->
 
