@@ -1,0 +1,144 @@
+@startuml DocumentosLogistica
+
+title Servicio de Logística — Forma de los documentos (MongoDB, base: logistica)
+
+' Documentos tomados de db/datos-prueba-logistica.js, con los ayudantes del
+' script ya expandidos para que se vea la forma completa tal como queda guardada.
+
+skinparam defaultTextAlignment left
+skinparam noteFontName Courier
+skinparam noteFontSize 12
+skinparam noteBackgroundColor #FCFCFC
+skinparam noteBorderColor #888888
+
+note as RUTAS
+<b>rutas</b> — una ruta con su parada embebida
+{
+  "_id": 1,
+  "camionAsociado": DBRef("camiones", 1),
+  "chofer":         DBRef("choferes", 1),
+  "fecha": ISODate("2026-11-23"),
+  "paradas": [                                  <- arreglo EMBEBIDO, en orden de visita
+    {
+      "idParada": 1,
+      "numeroParada": 1,
+      "idEntidadBeneficiariaAsociada": 1,
+      "direccion": {                            <- objeto de valor EMBEBIDO
+        "calle": "Av. Sáenz",
+        "numero": "1500",
+        "ciudad": {
+          "nombre": "Ciudad Autónoma de Buenos Aires",
+          "provincia": { "nombre": "Ciudad Autónoma de Buenos Aires" }
+        },
+        "latitud": -34.6490,
+        "longitud": -58.4120
+      },
+      "entregas": [ DBRef("entregas", 1) ]      <- REFERENCIA, no copia
+    }
+  ],
+  "estadoRuta": "FINALIZADA",
+  "_class": "ar.edu.utn.frba.dds.logistica.domain.rutas.Ruta"
+}
+end note
+
+note as ENTREGAS
+<b>entregas</b> — el comprobante de una entrega confirmada
+{
+  "_id": 1,
+  "idDonacionAsociada": 1,                      <- id de otro servicio: no hay FK
+  "idEntidadBeneficiariaAsociada": 1,
+  "direccionDestino": {                         <- la misma forma embebida que arriba
+    "calle": "Av. Sáenz",
+    "numero": "1500",
+    "ciudad": {
+      "nombre": "Ciudad Autónoma de Buenos Aires",
+      "provincia": { "nombre": "Ciudad Autónoma de Buenos Aires" }
+    },
+    "latitud": -34.6490,
+    "longitud": -58.4120
+  },
+  "estadoEntrega": "ENTREGADA",
+  "fecha": ISODate("2026-11-23"),
+  "fechaHoraEntrega": ISODate("2026-11-23T14:30:00"),
+  "seguimientoUrl": ".../api/rutas/1/seguimiento",
+  "fotos": [                                    <- arreglo EMBEBIDO
+    { "url": ".../api/fotos/<id>", "fecha": ISODate("2026-11-23") }
+  ],
+  "camionEntrega": DBRef("camiones", 1),        <- REFERENCIA
+  "pesoKG": 10,
+  "volumenM3": 1,
+  "alturaM": 1,
+  "_class": "ar.edu.utn.frba.dds.logistica.domain.rutas.Entrega"
+}
+end note
+
+note as CHICOS
+<b>camiones</b>
+{
+  "_id": 1,
+  "patente": "AB123CD",
+  "capacidadVolumenM3": 30,
+  "alturaM": 3,
+  "capacidadCargaKg": 3500,
+  "estadoCamion": "DISPONIBLE",
+  "_class": "...rutas.Camion"
+}
+  Los campos de ubicación (latitud, longitud,
+  ubicacionActualizadaEn, ubicacionSimulada) NO
+  están en el documento: aparecen recién cuando
+  el camión informa su posición. En Mongo un
+  campo ausente no ocupa lugar ni vale null.
+
+<b>choferes</b>
+{
+  "_id": 1,
+  "nombre": "Diego Romero",
+  "dni": 27456789,
+  "habilitado": true,
+  "_class": "...rutas.Chofer"
+}
+
+<b>eventos_logisticos</b>  — se generan en ejecución,
+no vienen en los datos de prueba
+{
+  "_id": "0b9c...-uuid",                  <- único con UUID
+  "tipoEvento": "ENTREGA_CONFIRMADA",
+  "publicado": true,
+  "entregaAsociada": DBRef("entregas", 1),
+  "fechaGeneracion": ISODate("...")
+}
+
+<b>secuencias</b>  — el contador de ids
+{ "_id": "ruta",    "valor": 2 }
+{ "_id": "entrega", "valor": 2 }
+end note
+
+note as LEER
+<b>Cómo leer esto</b>
+
+Lo EMBEBIDO se guarda adentro del documento que lo
+contiene: la parada vive dentro de la ruta, la dirección
+dentro de la parada. No tiene colección propia, no tiene
+_id, y se borra cuando se borra su dueño. Leer una ruta
+completa es una sola consulta.
+
+DBRef es un puntero a un documento de otra colección.
+Se usa cuando el dato tiene vida propia y tiene que
+leerse siempre actualizado: el estado de un camión
+cambia aunque la ruta ya esté cerrada.
+
+camionEntrega es la excepción deliberada: la entrega
+guarda su propia referencia al camión para que el
+comprobante quede completo aunque la ruta cambie
+después.
+
+_class lo agrega Spring Data en cada documento para
+saber qué clase Java reconstruir. No es parte del
+modelo de datos.
+end note
+
+RUTAS -[hidden]right- ENTREGAS
+ENTREGAS -[hidden]right- CHICOS
+CHICOS -[hidden]right- LEER
+
+@enduml

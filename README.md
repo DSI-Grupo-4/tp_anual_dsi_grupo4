@@ -62,7 +62,9 @@
 │   └── der
 │       ├── donaciones.txt
 │       ├── incentivos.txt
-│       ├── logistica.txt
+│       ├── img
+│       ├── logistica-documentos.puml
+│       ├── logistica.puml
 │       ├── notificaciones.txt
 │       └── pdf
 ├── docker-compose.integration.yml

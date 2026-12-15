@@ -1,0 +1,207 @@
+@startuml ModeloDatosLogistica
+
+title Servicio de Logística — Modelo de datos (MongoDB, base: logistica)
+
+' Fuente: las clases @Document de servicio-logistica y los documentos que carga
+' db/datos-prueba-logistica.js.
+'
+' Este NO es un diagrama entidad-relación: Logística no usa un motor relacional.
+' La notación dice qué se guarda y cómo:
+'   - «colección»  tiene colección propia y por lo tanto _id.
+'   - «embebido»   vive dentro del documento de su dueño; no tiene colección
+'                  propia ni _id, y desaparece cuando se borra el dueño.
+'   - El rombo lleno (composición) marca el embebido.
+'   - La flecha punteada «DBRef» marca una referencia a otra colección: el
+'     documento guarda un puntero, no una copia.
+' Los campos de navegación que el código marca @Transient no figuran: no se
+' guardan en la base.
+
+skinparam classAttributeIconSize 0
+hide empty members
+
+skinparam class {
+  BackgroundColor<<coleccion>> #FFFFFF
+  BorderColor<<coleccion>> #2E5B8A
+  BackgroundColor<<embebido>> #F4F6F8
+  BorderColor<<embebido>> #8A8A8A
+  BackgroundColor<<gridfs>> #FBF6EC
+  BorderColor<<gridfs>> #B08A3E
+}
+
+' ───────────────────────── colecciones ─────────────────────────
+
+class rutas <<coleccion>> {
+  _id : int   [secuencia ruta]
+  fecha : date
+  estadoRuta : EstadoRuta
+}
+
+class entregas <<coleccion>> {
+  _id : int   [secuencia entrega]
+  idDonacionAsociada : int
+  idEntidadBeneficiariaAsociada : int
+  estadoEntrega : EstadoEntrega
+  fecha : date
+  fechaHoraEntrega : datetime
+  seguimientoUrl : string
+  pesoKG : int
+  volumenM3 : int
+  alturaM : int
+  justificacionFallo : string
+}
+
+class camiones <<coleccion>> {
+  _id : int   [secuencia camion]
+  patente : string
+  capacidadVolumenM3 : int
+  capacidadCargaKg : int
+  alturaM : int
+  estadoCamion : EstadoCamion
+  latitud : double
+  longitud : double
+  ubicacionActualizadaEn : datetime
+  ubicacionSimulada : bool
+}
+
+class choferes <<coleccion>> {
+  _id : int   [secuencia chofer]
+  nombre : string
+  dni : int
+  habilitado : bool
+}
+
+class eventos_logisticos <<coleccion>> {
+  _id : UUID
+  tipoEvento : TipoEvento
+  publicado : bool
+  fechaGeneracion : datetime
+}
+
+class secuencias <<coleccion>> {
+  _id : string
+  valor : long
+}
+
+' ───────────────────────── embebidos ─────────────────────────
+
+class Parada <<embebido>> {
+  idParada : int
+  numeroParada : int
+  idEntidadBeneficiariaAsociada : int
+}
+
+class FotoEntrega <<embebido>> {
+  url : string
+  fecha : date
+}
+
+class Direccion <<embebido>> {
+  calle : string
+  numero : string
+  latitud : double
+  longitud : double
+}
+
+class Ciudad <<embebido>> {
+  nombre : string
+}
+
+class Provincia <<embebido>> {
+  nombre : string
+}
+
+' ───────────────────────── GridFS ─────────────────────────
+
+class "fs.files / fs.chunks" as gridfs <<gridfs>> {
+  Las fotos de entrega no se guardan
+  dentro del documento: las administra
+  el driver en GridFS, y la entrega
+  solo conserva su URL.
+}
+
+' ───────────────────────── enumeraciones ─────────────────────────
+
+enum EstadoRuta {
+  PLANIFICADA
+  INICIADA
+  FINALIZADA
+  CANCELADA
+}
+
+enum EstadoEntrega {
+  PENDIENTE
+  ASIGNADA_A_RUTA
+  EN_TRASLADO
+  ENTREGADA
+  NO_RECIBIDA
+  FALLIDA
+  REPLANIFICABLE
+}
+
+enum EstadoCamion {
+  DISPONIBLE
+  ASIGNADO
+  EN_RUTA
+  FUERA_DE_SERVICIO
+}
+
+enum TipoEvento {
+  RUTA_PLANIFICADA
+  RUTA_INICIADA
+  ENTREGA_EN_TRASLADO
+  ENTREGA_CONFIRMADA
+  ENTREGA_NO_RECIBIDA
+  ENTREGA_FALLIDA
+  ENTREGA_REPLANIFICADA
+}
+
+' ───────────────────────── embebido (composición) ─────────────────────────
+
+rutas    *-- "paradas\n0..*  ordenado" Parada
+entregas *-- "fotos\n0..*" FotoEntrega
+entregas *---- "direccionDestino 0..1" Direccion
+Parada   *-- "direccion 0..1" Direccion
+Direccion *-- "ciudad\n0..1" Ciudad
+Ciudad   *-- "provincia\n0..1" Provincia
+
+' ───────────────────────── referencias entre colecciones ─────────────────────────
+
+rutas ..> camiones : <<DBRef>>\ncamionAsociado
+rutas ..> choferes : <<DBRef>> chofer
+Parada ..> entregas : <<DBRef>>\nentregas 0..*
+entregas ..> camiones : <<DBRef>>\ncamionEntrega
+eventos_logisticos ..> entregas : <<DBRef>>\nentregaAsociada
+
+entregas ..> gridfs : url de la foto
+
+' ───────────────────────── enumeraciones usadas ─────────────────────────
+
+rutas ..> EstadoRuta
+entregas ..> EstadoEntrega
+camiones ..> EstadoCamion
+eventos_logisticos ..> TipoEvento
+
+' ───────────────────────── notas ─────────────────────────
+
+note top of secuencias
+  Los _id son enteros correlativos, no ObjectId: se asignan
+  desde esta colección justo antes del primer guardado, para
+  no romper el contrato de la API ni el broker con Donaciones.
+  Un documento por colección: "camion", "chofer", "entrega"
+  y "ruta". EventoLogistico es la excepción y usa un UUID.
+end note
+
+note bottom of camiones
+  camionEntrega se guarda además en la entrega, a propósito:
+  deja el comprobante completo aunque después cambie la ruta.
+  El estado del camión, en cambio, se lee siempre del documento
+  vigente y nunca se copia.
+end note
+
+note as NClass
+  Spring Data agrega un campo **_class** a cada documento
+  guardado, con el nombre de la clase Java. No es parte
+  del modelo: lo usa el ODM para reconstruir el objeto.
+end note
+
+@enduml
