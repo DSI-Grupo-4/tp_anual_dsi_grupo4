@@ -57,6 +57,14 @@ prometheus.{$DOMINIO} {
 	reverse_proxy 127.0.0.1:9090
 }
 
+# Alertmanager no pide usuario ni clave: publicarlo sin la del panel deja que
+# cualquiera silencie una alerta. Hace falta llegar desde afuera para ver que
+# incidentes hay abiertos y para silenciar los que ya se estan atendiendo.
+alertas.{$DOMINIO} {
+	import con_clave
+	reverse_proxy 127.0.0.1:9093
+}
+
 # Adminer entra a la base con credenciales que estan en el repo publico:
 # sin esta clave, publicarlo es regalar la base.
 adminer.{$DOMINIO} {
