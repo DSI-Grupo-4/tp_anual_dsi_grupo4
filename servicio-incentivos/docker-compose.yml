@@ -9,6 +9,12 @@ services:
       - credentials.env
     environment:
       - N8N_WORKFLOWS_PATH=/home/node/.n8n/workflows
+      # Permite que los nodos lean variables de entorno con la expresion
+      # {{ $env.VARIABLE }}. Viene denegado por defecto, y sin esto el nodo
+      # que publica en Discord falla con "access to env vars denied". Es lo
+      # que evita tener que escribir el webhook dentro del workflow, que se
+      # versiona.
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
     volumes:
       - n8n_data:/home/node/.n8n
       - ./workflows:/home/node/.n8n/workflows
