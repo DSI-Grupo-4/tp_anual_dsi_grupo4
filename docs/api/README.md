@@ -11,7 +11,16 @@ DonaTrack expone cuatro servicios con API REST, documentados con OpenAPI 3 (Swag
 | Notificaciones | 8082 | http://localhost:8082/swagger-ui/index.html | [openapi/notificaciones.json](openapi/notificaciones.json) | [postman/notificaciones.postman_collection.json](postman/notificaciones.postman_collection.json) |
 | Logística | 8083 | http://localhost:8083/swagger-ui/index.html | [openapi/logistica.json](openapi/logistica.json) | [postman/logistica.postman_collection.json](postman/logistica.postman_collection.json) |
 
-Logística también está desplegado en Render: https://tp-anual-dsi-grupo4-1.onrender.com/swagger-ui/index.html (el servicio puede estar pausado para reducir consumos).
+La tabla de arriba es para trabajar en local. El sistema también está desplegado y cada servicio tiene su subdominio, todos por HTTPS detrás del proxy inverso:
+
+| Servicio | Swagger UI desplegado |
+|---|---|
+| Donaciones | https://donaciones.donatrack-grupo4.duckdns.org/swagger-ui/index.html |
+| Incentivos | https://incentivos.donatrack-grupo4.duckdns.org/swagger-ui/index.html |
+| Notificaciones | https://notificaciones.donatrack-grupo4.duckdns.org/swagger-ui/index.html |
+| Logística | https://logistica.donatrack-grupo4.duckdns.org/swagger-ui/index.html |
+
+Logística es el único que no corre en esa máquina: está desplegado en Render y el proxy reenvía su subdominio a https://tp-anual-dsi-grupo4-1.onrender.com, que también responde directamente. Corre con la seguridad desactivada, así que su Swagger se recorre sin iniciar sesión.
 
 Cada especificación también se puede leer como página HTML en `html/<servicio>.html`, que se abre con cualquier navegador sin levantar nada.
 
@@ -52,6 +61,8 @@ Para probar desde Swagger UI: **Authorize** → cliente `swagger-ui`, scope `ope
 | Esquema | [graphql/donaciones.graphqls](graphql/donaciones.graphqls) |
 
 Las consultas `donaciones` y `entidadesBeneficiarias` requieren rol `ADMIN`, y `misDonaciones` requiere rol `DONANTE`. En GraphiQL el token se carga a mano en la pestaña *Headers*.
+
+Cada consulta tiene un presupuesto de costo, para que una sola petición no pueda pedir media base. Antes de ejecutarla se suma el costo de los campos pedidos —100 por cada campo que devuelve una colección, 1 por cada campo simple— y si supera el máximo se rechaza sin tocar la base de datos. El límite se configura con `donatrack.graphql.max-query-cost` y vale 3000 por defecto.
 
 ## Cómo regenerar esta documentación
 

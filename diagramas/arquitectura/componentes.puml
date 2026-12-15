@@ -73,6 +73,8 @@ package "Observabilidad" as obs {
   component "Grafana" as grafana
   component "Loki + Alloy" as loki
   component "Tempo" as tempo
+  component "node-exporter" as nodeexp
+  prometheus --> nodeexp : CPU, disco y memoria
   prometheus --> alertmanager : alertas
   prometheus --> blackbox : sondas de salud
   grafana --> prometheus
@@ -120,7 +122,12 @@ logistica --> mongo
 ' flecha cinco veces.
 blackbox ..> apps : liveness y readiness
 blackbox ..> web
+blackbox ..> mysql : sondas TCP
+blackbox ..> rabbit
+blackbox ..> keycloak
+blackbox ..> proxy : vencimiento del certificado
 prometheus ..> apps : /actuator/prometheus
+prometheus ..> rabbit : colas y mensajes sin confirmar
 supervisor ..> apps : reinicio ante fallo
 supervisor ..> web
 
