@@ -82,3 +82,19 @@ esas variables, cada quien sigue trabajando en `localhost` como siempre.
 
 Las APIs no necesitan el dominio para hablar con Keycloak: siguen pidiéndole
 las claves por `localhost`. Lo único que cambian es el emisor que esperan.
+
+## Acceso a RabbitMQ
+
+`https://rabbit.<dominio>` usa el login propio de RabbitMQ. Caddy no pide la
+clave del panel ni reemplaza la cabecera `Authorization`: hacerlo interfiere
+con las llamadas de la consola a `/api/*` y puede dejar la pantalla en blanco.
+La cuenta debe existir en RabbitMQ de la VM; una cuenta creada solo en el
+RabbitMQ local no se copia al servidor. `RABBIT_BASIC` ya no se utiliza.
+
+Después de actualizar el repo en la VM, recrear únicamente el proxy:
+
+```bash
+docker compose -f proxy/docker-compose.yml up -d --force-recreate proxy
+```
+
+Si el navegador conserva credenciales del proxy, probar en una ventana privada.

@@ -86,18 +86,10 @@ mail.{$DOMINIO} {
 	reverse_proxy 127.0.0.1:8025
 }
 
-# La consola de RabbitMQ trae su propia autenticacion basica, que choca con la
-# del proxy: el navegador manda una sola cabecera Authorization y el segundo que
-# la lee la rechaza. Validada ya la clave del panel, el proxy reemplaza la
-# cabecera por la de RabbitMQ: el equipo usa una sola credencial y la consola no
-# queda abierta. El valor es el base64 de usuario:clave; el de por defecto es el
-# de guest:guest, que RabbitMQ solo acepta desde su propio host, que es de donde
-# viene este proxy.
+# RabbitMQ usa su propio login. Caddy conserva Authorization para que la
+# consola y sus llamadas a /api/* usen las credenciales de RabbitMQ.
 rabbit.{$DOMINIO} {
-	import con_clave
-	reverse_proxy 127.0.0.1:15672 {
-		header_up Authorization "Basic {$RABBIT_BASIC:Z3Vlc3Q6Z3Vlc3Q=}"
-	}
+	reverse_proxy 127.0.0.1:15672
 }
 
 # Desde n8n se crean y ejecutan flujos sobre esta maquina.
