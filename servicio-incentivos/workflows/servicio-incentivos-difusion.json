@@ -282,7 +282,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://discord.com/api/webhooks/1558035077475340299/MliIemYbk348pcaFg1vbHxiuDvfAZ9jeYF7QDoHA_av5-xHHId3A0yeqq1KyWISbA1WB",
+        "url": "={{ $env.DISCORD_WEBHOOK_URL }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ embeds: [ Object.assign({ title: $json.titulo, description: $json.descripcion }, $json.imageUrl ? { image: { url: $json.imageUrl } } : {}) ] }) }}",

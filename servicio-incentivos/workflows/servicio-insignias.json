@@ -257,7 +257,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://discord.com/api/webhooks/1516879794157912256/V-JBNLt4XHsvgwtHMKCcWXSl3bjP_C36xowRT0SBkoIpvzDH6FmO5HRZDZftvSUuUoR-",
+        "url": "={{ $env.DISCORD_WEBHOOK_URL }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"embeds\": [\n    {\n      \"title\": \"🏅 Nueva insignia obtenida\",\n      \"description\": \"¡Felicitaciones @bautista!\\n\\nObtuviste la insignia \\\"Hábil Donador\\\"\\n\\nSuperó los 100 bienes donados\\n\\nCategoría actual: Colaborador\\n\\n#DonaTrack\",\n      \"image\": {\n        \"url\": \"https://image.pollinations.ai/prompt/Award%20badge%20icon%20for%20%22Donante%20Frecuente%22%2C%20charity%20donation%20platform%2C%20golden%20medal%20with%20heart%20symbol%2C%20modern%20flat%20design%2C%20vibrant%20colors%2C%20celebration%20theme?width=512&height=512&nologo=true\"\n      }\n    }\n  ]\n}",
